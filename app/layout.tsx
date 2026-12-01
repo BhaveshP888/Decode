@@ -1,16 +1,16 @@
 import type { Metadata } from 'next'
-import { Outfit, Inter } from 'next/font/google'
+import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google'
 import './globals.css'
 
-const outfit = Outfit({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  variable: '--font-outfit',
+  variable: '--font-plus-jakarta-sans',
   display: 'swap',
 })
 
-const inter = Inter({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
-  variable: '--font-inter',
+  variable: '--font-jetbrains-mono',
   display: 'swap',
 })
 
@@ -25,11 +25,10 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={`${outfit.variable} ${inter.variable} dark`}>
+    <html lang="en" className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} dark`}>
       <body className="font-sans antialiased bg-[#0b0c0e] text-zinc-100 selection:bg-emerald-500/20 selection:text-emerald-300 min-h-screen">
         {children}
       </body>
     </html>
   )
 }
-

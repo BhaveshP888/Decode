@@ -1,274 +1,226 @@
-<div align="center">
+# 🔍 Decode — Personal Health Intelligence & Ingredient Analyzer
 
-# 🔍 Decode
-
-**Know What You Consume — AI-Powered Ingredient Intelligence & Product Comparison**
-
-[![Next.js](https://img.shields.io/badge/Next.js-16.2-black?style=flat-square&logo=next.js)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19.0-20232A?style=flat-square&logo=react)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4.0-38B2AC?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
-[![Google Gemini](https://img.shields.io/badge/Google_Gemini-3.5_Flash-4285F4?style=flat-square&logo=google)](https://deepmind.google/technologies/gemini/)
-[![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL_%26_Auth-3ECF8E?style=flat-square&logo=supabase)](https://supabase.com/)
-[![Prisma](https://img.shields.io/badge/Prisma-7.0-2D3748?style=flat-square&logo=prisma)](https://www.prisma.io/)
-[![Bun](https://img.shields.io/badge/Bun-Package_Manager-fbf0df?style=flat-square&logo=bun&logoColor=black)](https://bun.sh/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
-
-[**Explore Live Demo →**](https://decode-dusky.vercel.app/)
-
-</div>
+**Decode** is a v2 AI-powered ingredient intelligence, product comparison, and personalized health advisory platform for foods, beverages, supplements, and pharmaceuticals. Built on the **Vercel AI SDK** (`ai`, `@ai-sdk/google`, `@ai-sdk/react`), **Google Gemini 2.5 Flash**, **Supabase PostgreSQL with `pgvector`**, and **OpenFoodFacts**, Decode dissects labels, enforces allergen safety visual precedence, attaches regulatory toxicology citations, recommends allergen-safe cleaner swaps, and powers the guardrailed **Health Guru** advisor.
 
 ---
 
-## 📖 Overview
+## 🌟 Key Capabilities
 
-**Decode** is an intelligent, privacy-first consumer health platform that demystifies packaging labels on food, beverages, cosmetics, and pharmaceuticals. Powered by **Google Gemini 3.5 Flash** multimodal vision and the **OpenFoodFacts** global catalog, Decode instantly transforms convoluted chemical lists, synthetic additives, and E-numbers into objective safety scores, physiological impact analyses, and actionable dietary swaps.
+### 1. 📸 Multimodal Ingestion Engine
+- **Photo & Camera OCR**: Upload packaging images or snap labels live on mobile (`capture="environment"`). Gemini 2.5 Flash extracts and evaluates ingredients via structured Zod-validated `generateObject` schemas.
+- **Client-Side Canvas Compression**: High-resolution mobile snapshots are automatically downsampled on the client (`maxDim: 1200px`, JPEG quality `0.85`), keeping upload payloads under 500KB for fast analysis.
+- **Barcode Scanner**: Queries the OpenFoodFacts database for instant zero-token lookups, with an automatic fallback prompt to photo scanning if an unlisted or regional product is scanned.
+- **Direct Text Input**: Paste raw comma-separated ingredient lists or chemical names with auto-growing textarea support.
 
----
+### 2. 🚨 Allergen Safety Visual Precedence & Household Profiles
+- **Strict Visual Precedence (`BentoScanHeader`)**: Objective biochemical purity scores (0–10) never mask personal allergy danger. Whenever a scan conflicts with a user's saved allergens (`allergenAlert.hasConflict`), Decode renders a full-width, high-contrast **ALLERGEN CONFLICT** danger banner (`role="alert"`) listing every conflicting ingredient and demotes the objective purity score pill.
+- **Household Profiles (`/profile` & `HouseholdStatusBar`)**: Manage personal and household member profiles (`UserProfile` and `HouseholdMember`) tracking normalized allergens, dietary regimes (e.g. vegan, gluten-free, keto, clean-label), and health conditions. Every scan evaluates compatibility across household members, surfacing `safe`, `caution`, and `danger` status chips.
+- **0ms Relational Toxicology Citations**: Ingredients matched by canonical name or chemical/E-number alias automatically attach authoritative regulatory monographs (EFSA, FDA, USDA) from `ToxicologyMonograph` via relational Prisma joins.
 
-## ✨ Key Features
+### 3. 🧠 Health Guru & Two-Tier Domain Guardrails
+- **Contextual Drawer & Dedicated Workspace**: Ask follow-up questions directly from a scan report via the slide-over `GuruChatDrawer` (pre-populated with active product context and allergen conflicts) or browse persistent chat sessions on `/guru`.
+- **Dynamic Multi-Step Tool Calling**: Powered by Vercel AI SDK `streamText` with `stopWhen: isStepCount(3)`, Health Guru dynamically invokes four scoped tools:
+  - `getUserScanHistory`: Reviews the authenticated user's recent scans and scores.
+  - `searchIngredientToxicology`: Runs `pgvector` semantic cosine similarity search against `ToxicologyMonograph` embeddings (`gemini-embedding-2`, 768 dims).
+  - `findCleanSwaps`: Queries `ProductEmbedding` vectors filtered relationally to `purityScore >= 8.5` while strictly excluding the user's allergens.
+  - `checkPersonalCompatibility`: Cross-references candidate ingredients against the user's saved allergen profile.
+- **Educational Pharmaceutical Guidance (`EducationalInteractionCard`)**: Explains biochemical drug mechanisms, inactive pill excipients, and food-drug interactions (e.g., grapefruit CYP3A4 inhibition with statins) inside a structured educational card carrying a mandatory medical advisory disclaimer. Health Guru never prescribes, alters dosages, or diagnoses clinical diseases.
+- **Two-Tier Domain Guardrails**:
+  - **Tier 1 — Fast Intent Gatekeeper (`lib/guardrails/intent.ts`)**: Deterministic regex screening runs before model invocation (`<50ms`), blocking off-topic requests (programming, math, general trivia) with an immediate AI SDK UIMessage stream refusal while permitting medical/health terminology (including edge cases like "stomach bug" or chemical E-numbers).
+  - **Tier 2 — Pinned System Prompt & Sliding Context Window (`lib/guru.ts`)**: `buildSanitizedMessages` pins `GURU_SYSTEM_INSTRUCTION` at index 0 and retains a sliding 6-turn window, enforcing strict health-only scope and mandatory physician/pharmacist disclaimers.
 
-### 📸 Multimodal Ingestion Engine
-* **Live Camera & Photo Scan**: Snap packaging labels directly on mobile (`capture="environment"`) or upload high-resolution photos. Gemini 3.5 Flash natively extracts text from curved bottles, wrinkled foil, and reflective boxes without third-party OCR pipelines.
-* **Client-Side Canvas Compression**: High-resolution snapshots are downsampled in-browser (`maxDim: 1200px`, JPEG quality `0.85`), keeping payloads under 500KB for near-instant analysis.
-* **Barcode Lookup with Fallback**: Queries OpenFoodFacts for instant product retrieval. If an unlisted or regional product barcode is scanned, Decode prompts a 1-click fallback to camera photo scanning.
-* **Manual & Bulk Text Parsing**: Direct copy-paste input with auto-growing textarea and character bounds enforcement.
+### 4. ⚖️ Decode Versus (Product Comparison Mode)
+- **Side-by-Side Comparison**: Compare **2 to 4 products** simultaneously in `/compare` using structured `generateObject` analysis (`ComparisonResultSchema`).
+- **Winner Determination & Category Matrix**: Evaluates preservatives, emulsifiers, sweeteners, and processing levels to declare "The Winner" with a detailed trade-off summary.
+- **Atomic Server-Side Quota Protection**: Transactional TOCTOU reservation limits comparisons to **2 comparisons per 24 hours** per user.
 
-### 🔬 Biochemical Breakdown & Health Scoring
-* **Objective Safety Index (0–10)**: Calculated score measuring additive density, ultra-processing level, and long-term inflammatory or carcinogenic risks.
-* **Granular Risk Tiers**: Categorizes individual ingredients into **High**, **Moderate**, and **Low** risk with explanatory badges.
-* **Additive Profiling**: Identifies source origin (*natural*, *synthetic*, *petroleum-derived*), industrial function (*preservative*, *sweetener*, *emulsifier*), and documented physiological side-effects.
-* **Active Counteractions**: Suggests specific neutralizing micronutrients and whole-food habits (e.g., Vitamin C/antioxidants to counter synthetic nitrates/benzoates).
-
-### ⚖️ Decode Versus (Product Comparison Workspace)
-* **Side-by-Side Analysis**: Compare **2 to 4 products** concurrently (`/compare`) to choose the cleanest option on the grocery shelf.
-* **Winner Determination**: Evaluates additive burden and nutritional integrity to highlight "The Winner" with a bold verdict summary.
-* **Trade-Off Matrix**: Side-by-side scorecard comparing preservatives, gums, sweeteners, and processing intensity across all items.
-* **Rate-Limited Quota Protection**: TOCTOU-safe atomic transaction limiting comparisons to **2 per 24 hours** per user to prevent API quota exhaustion.
-* **Quick Presets**: Instant one-click presets (e.g., *Oat Milk vs Almond Milk*, *Coke Zero vs Diet Coke*).
-
-### 📊 Exposure Tracking & Historical Intelligence
-* **Cumulative Exposure Profile**: Aggregates repeated consumption of specific additives across all personal scans to expose hidden chemical accumulation.
-* **High-Fidelity Report Modals**: Revisit past scans via React Portals with interactive bento-grid breakdowns.
-* **AI Weekly Wellness Plan**: Generates actionable dietary counter-plans and healthy product swaps based on cumulative 7-day exposure trends.
-
----
-
-## 🛡️ Security & Defensive Engineering
-
-Decode implements defense-in-depth principles across its full stack:
-
-* **Prompt-Injection Mitigation**: All untrusted user inputs and packaging texts are isolated within structured XML delimiters (`<user_ingredients>`, `<product>`) with strict system prompt boundaries.
-* **Runtime Schema Validation**: 100% of LLM responses are validated at runtime via **Zod** (`ScanResultSchema.safeParse`, `ComparisonResultSchema.safeParse`) before persisting to storage or returning to the client.
-* **Database Poisoning Defense**: User scans cannot overwrite trusted canonical ingredient definitions in the global dictionary; existing records only increment usage metrics (`hitCount`).
-* **Authenticated Endpoints**: All model invocation routes (`/api/scan`, `/api/compare`, `/api/weekly-plan`) enforce strict session verification upfront.
-* **Constant-Time Cron Security**: Keepalive cron endpoints fail closed, require `Bearer` token headers, and validate authentication using `crypto.timingSafeEqual`.
-* **Strict HTTP Security Headers**: Hardened with `Content-Security-Policy` (CSP), `Strict-Transport-Security` (HSTS), `Permissions-Policy` (`camera=(self)`), and `X-Content-Type-Options: nosniff`.
-* **Open Redirect Immunity**: OAuth callback paths strictly enforce safe relative destination validation.
+### 5. 📊 Cumulative Exposure & Weekly Wellness Plan
+- **Exposure Tracker (`/history`)**: Tracks recurring additives across scans to uncover cumulative exposure trends and displays historical reports in interactive modals.
+- **Weekly Counter-Plan (`/plan`)**: Aggregates top exposures via `/api/weekly-plan` (`generateObject` + `WeeklyPlanSchema`) to recommend targeted neutralizing nutrients and practical food swaps.
 
 ---
 
-## 🛠️ Architecture & System Design
+## 🛠️ Architecture & Tech Stack
 
 ```text
-┌────────────────────────────────────────────────────────────────────────┐
-│                          Next.js 16 Client                             │
-│     (React 19, Tailwind CSS v4, Motion, Phosphor Icons, Lucide)        │
-└───────────────────┬────────────────────────────────┬───────────────────┘
-                    │                                │
-           [Multimodal Ingestion]             [OAuth Session]
-        (Photo, Text, Barcode)                       │
-                    │                                ▼
-                    ▼                    ┌───────────────────────┐
-┌──────────────────────────────────────┐ │     Supabase Auth     │
-│       Next.js Server API Layer       │ │  (Google OAuth +      │
-│  - POST /api/scan                    │ │   SSR Cookie Store)   │
-│  - POST /api/compare                 │ └───────────────────────┘
-│  - GET  /api/barcode                 │
-│  - GET  /api/weekly-plan             │
-│  - GET  /api/cron/keepalive          │
-└───────┬──────────────────────┬───────┘
-        │                      │
-        ▼                      ▼
-┌──────────────────┐  ┌──────────────────────────────────────────────┐
-│ Google Gemini    │  │ Supabase PostgreSQL (Prisma 7 ORM)           │
-│ 3.5 Flash Vision │  │ - User, Scan, Ingredient,                    │
-│ & Text Models    │  │   ExposureTracking, Comparison               │
-└──────────────────┘  └──────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────┐
+│                     Next.js 16 Client                    │
+│  (React 19, Tailwind CSS v4, Motion, @ai-sdk/react)      │
+│  BentoScanHeader · HouseholdStatusBar · GuruChatDrawer   │
+└────────────────┬─────────────────────────┬───────────────┘
+                 │                         │
+   [Scan / Compare / Guru / Profile]  [Auth Sessions]
+                 │                         │
+                 ▼                         ▼
+┌─────────────────────────────────┐ ┌──────────────────────┐
+│   Next.js Server API Routes     │ │    Supabase Auth     │
+│  - POST /api/scan               │ │  (Google OAuth +     │
+│  - GET/POST /api/chat/guru      │ │   SSR Cookies)       │
+│  - GET/PUT  /api/profile        │ └──────────────────────┘
+│  - GET/POST /api/compare        │
+│  - GET      /api/weekly-plan    │
+│  - GET      /api/barcode        │
+└────────┬────────────────┬───────┘
+         │                │
+         ▼                ▼
+┌───────────────────┐ ┌──────────────────────────────────────────┐
+│  Vercel AI SDK    │ │ Supabase PostgreSQL + pgvector (Prisma 7)│
+│  (@ai-sdk/google) │ │ - User, UserProfile, HouseholdMember     │
+│  - gemini-3.8-    │ │ - Scan, Ingredient, ExposureTracking     │
+│    flash (chat)   │ │ - Comparison, ChatSession, ChatMessage   │
+│  - gemini-        │ │ - ProductEmbedding, ToxicologyMonograph  │
+│    embedding-2    │ │   (768-dim vector columns)               │
+└───────────────────┘ └──────────────────────────────────────────┘
 ```
 
----
-
-## 🧰 Technology Stack
-
-| Layer | Technologies |
-| :--- | :--- |
-| **Framework** | [Next.js 16](https://nextjs.org/) (App Router, Server Actions, Route Handlers) |
-| **Language** | [TypeScript 5](https://www.typescriptlang.org/) (Strict Mode) |
-| **Runtime & Package Manager** | [Bun](https://bun.sh/) |
-| **Styling & Animation** | [Tailwind CSS v4](https://tailwindcss.com/), [Motion](https://motion.dev/) |
-| **Database & ORM** | [PostgreSQL](https://www.postgresql.org/) on [Supabase](https://supabase.com/), [Prisma ORM 7](https://www.prisma.io/) with `@prisma/adapter-pg` |
-| **Authentication** | [Supabase Auth](https://supabase.com/docs/guides/auth) (`@supabase/ssr` PKCE exchange) |
-| **AI & Multimodal Vision** | [Google Gemini 3.5 Flash](https://deepmind.google/technologies/gemini/) via `@google/genai` Interactions API |
-| **Catalog API** | [OpenFoodFacts API](https://world.openfoodfacts.org/) |
-| **Validation** | [Zod 3](https://zod.dev/) |
-| **Icons** | [Phosphor Icons](https://phosphoricons.com/), [Lucide React](https://lucide.dev/) |
+- **Framework**: [Next.js](https://nextjs.org/) (v16 App Router + Turbopack)
+- **UI & Styling**: [React 19](https://react.dev/), [Tailwind CSS v4](https://tailwindcss.com/), [Motion](https://motion.dev/), [Base UI](https://base-ui.com/), [Phosphor Icons](https://phosphoricons.com/)
+- **AI Orchestration**: [Vercel AI SDK](https://sdk.vercel.ai/) (`ai`, `@ai-sdk/google`, `@ai-sdk/react`) with Google `gemini-3.8-flash` and `gemini-embedding-2` (768 dims)
+- **Database & Vector Search**: PostgreSQL with `pgvector` hosted on [Supabase](https://supabase.com/), managed via [Prisma 7 ORM](https://www.prisma.io/) with `@prisma/adapter-pg`
+- **Authentication**: Supabase Auth with Google OAuth (`@supabase/ssr`)
+- **Validation**: [Zod v4](https://zod.dev/)
+- **Runtime, Package Manager & Test Runner**: [Bun](https://bun.sh/) (`bun test`)
 
 ---
 
-## 🚀 Getting Started
+## 🚀 Local Development Setup
 
 ### Prerequisites
-
-* [Bun](https://bun.sh/) (`>= 1.0.0`)
-* A [Supabase](https://supabase.com/) project with PostgreSQL and Google Auth enabled
-* A [Google Gemini API Key](https://aistudio.google.com/)
+- [Bun](https://bun.sh/) (`>= 1.0`)
+- A [Supabase](https://supabase.com/) project (PostgreSQL with `pgvector` support + Auth)
+- A [Google Gemini API Key](https://aistudio.google.com/)
 
 ### 1. Clone the Repository
-
 ```bash
 git clone https://github.com/BhaveshP888/Decode.git
 cd Decode
 ```
 
 ### 2. Install Dependencies
-
 ```bash
 bun install
 ```
 
 ### 3. Configure Environment Variables
-
-Copy the provided template and supply your credentials:
-
-```bash
-cp .env.example .env
-```
-
-Fill in the required keys in `.env`:
+Create a `.env` file in the project root:
 
 ```env
-# Google Gemini API
-GEMINIAI_API_KEY=your_gemini_api_key_here
+# Vercel AI SDK Google Provider Key (preferred)
+GOOGLE_GENERATIVE_AI_API_KEY=your_gemini_api_key_here
+# Legacy fallback supported automatically by lib/ai.ts if GOOGLE_GENERATIVE_AI_API_KEY is unset
+# GEMINIAI_API_KEY=your_gemini_api_key_here
 
-# Supabase Configuration
-NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+# Supabase Auth & Public Config
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key_here
 
-# PostgreSQL Database Connections (IPv4 Pooler recommended)
+# Prisma Database Connections (IPv4 Pooler recommended for runtime, Direct URL for migrations)
 DATABASE_URL="postgresql://postgres.[project-ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres?pgbouncer=true"
 DIRECT_URL="postgresql://postgres.[project-ref]:[password]@aws-0-[region].pooler.supabase.com:5432/postgres"
 
-# Google OAuth (configured in Supabase Dashboard)
+# Google OAuth (for Supabase provider config)
 OAUTH_CLIENT_ID=your_google_client_id
 OAUTH_CLIENT_SECRET=your_google_client_secret
 
-# Vercel Cron Secret (for securing keepalive endpoints)
-CRON_SECRET=your_secure_random_string_here
+# Keepalive Cron Authentication
+CRON_SECRET=your_random_secret_here
 ```
 
-### 4. Database Setup
+### 4. Enable `pgvector`, Sync Database Schema & Generate Prisma Client
+Decode stores 768-dimensional embeddings (`Unsupported("vector(768)")`) in `ProductEmbedding` and `ToxicologyMonograph`. Enable the `pgvector` extension before pushing or migrating the schema:
 
-Synchronize your Prisma schema with the Supabase database:
+1. Apply the initial `pgvector` migration (`prisma/migrations/0_enable_pgvector/migration.sql`), which runs `CREATE EXTENSION IF NOT EXISTS vector;`:
+   ```bash
+   bunx prisma migrate deploy
+   ```
+   *(Alternatively, enable the `vector` extension directly in the Supabase SQL Editor or Database → Extensions dashboard.)*
 
-```bash
-# Push schema to live database
-bunx prisma db push
+2. Push the Prisma schema and regenerate the Prisma Client types:
+   ```bash
+   bunx prisma db push
+   bunx prisma generate
+   ```
 
-# Generate Prisma client artifacts
-bunx prisma generate
-```
-
-### 5. Launch the Development Server
-
+### 5. Run the Local Development Server
 ```bash
 bun run dev
 ```
-
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
-## 📜 Available Scripts
+## 💻 Available Scripts
 
-| Script | Command | Purpose |
-| :--- | :--- | :--- |
-| `dev` | `bun run dev` | Starts local Next.js development server with hot-module reloading |
-| `build` | `bun run build` | Compiles optimized production bundle and runs static analysis |
-| `start` | `bun run start` | Runs production server |
-| `lint` | `bun run lint` | Runs ESLint across the codebase |
-| `db:push` | `bunx prisma db push` | Pushes Prisma schema updates directly to PostgreSQL |
-| `db:studio` | `bunx prisma studio` | Opens visual web interface to browse and query database tables |
+| Command | Description |
+|---|---|
+| `bun run dev` | Starts Next.js development server with hot-reload |
+| `bun run build` | Compiles optimized static & dynamic production build |
+| `bun run start` | Runs the production Next.js server |
+| `bun test` | Runs all unit, integration, and component tests via Bun test runner |
+| `bunx tsc --noEmit` | Runs strict TypeScript type-checking across the codebase |
+| `bun run lint` | Runs ESLint validation across the entire codebase |
+| `bunx prisma migrate deploy` | Applies pending SQL migrations (including `0_enable_pgvector`) |
+| `bunx prisma db push` | Synchronizes `prisma/schema.prisma` definitions with the live database |
+| `bunx prisma generate` | Generates typed Prisma Client artifacts |
+| `bunx prisma studio` | Launches visual web database browser |
 
 ---
 
 ## 📂 Project Structure
 
 ```text
-Decode/
-├── .github/
-│   └── workflows/
-│       ├── ci.yml               # CI build verification & lint checks
-│       └── keepalive.yml        # Redundant cron runner preventing DB pause
 ├── app/
 │   ├── api/
-│   │   ├── barcode/             # OpenFoodFacts catalog lookup
-│   │   ├── compare/             # Side-by-side product comparison API
-│   │   ├── cron/keepalive/      # Automated Supabase compute keepalive
-│   │   ├── scan/                # Multimodal Gemini label analysis API
-│   │   └── weekly-plan/         # AI dietary swap counter-plan API
-│   ├── auth/callback/           # OAuth PKCE exchange & redirect handler
-│   ├── compare/                 # Product comparison workspace page
-│   ├── history/                 # Cumulative exposure analytics page
-│   ├── landing/                 # Public landing & feature showcase page
-│   ├── login/                   # Authentication entry point
-│   ├── plan/                    # Weekly wellness recommendations page
-│   ├── layout.tsx               # Root layout & font configuration
-│   ├── loading.tsx              # Root route loading skeleton
-│   └── page.tsx                 # Authenticated dashboard entry point
+│   │   ├── barcode/         # OpenFoodFacts barcode lookup endpoint
+│   │   ├── chat/guru/       # Streaming Health Guru endpoint (guardrails + 4 dynamic tools)
+│   │   ├── compare/         # Multi-product comparison & atomic daily quota limiter
+│   │   ├── cron/keepalive/  # Authenticated Supabase compute keepalive endpoint
+│   │   ├── profile/         # Authenticated UserProfile retrieval & upsert endpoint
+│   │   ├── scan/            # Multimodal photo & text scanning with allergen & citation enrichment
+│   │   └── weekly-plan/     # AI weekly dietary counter-plan endpoint
+│   ├── auth/callback/       # Supabase OAuth PKCE exchange handler
+│   ├── compare/             # Decode Versus side-by-side comparison workspace
+│   ├── guru/                # Standalone Health Guru chat & session history page
+│   ├── history/             # Cumulative exposure profile & scan history
+│   ├── landing/             # Public landing & product showcase page
+│   ├── login/               # Authentication entry point
+│   ├── plan/                # Personalized weekly wellness counter-plan
+│   ├── profile/             # Personal allergens, dietary regimes & health conditions settings
+│   ├── layout.tsx           # Root HTML shell & font configuration
+│   └── page.tsx             # Authenticated dashboard entry point
 ├── components/
-│   ├── ui/                      # Accessible UI component primitives
-│   ├── dashboard.tsx            # Multi-mode ingestion panel & bento results
-│   ├── history-client.tsx       # Exposure analytics & modal portal
-│   └── navbar.tsx               # Global navigation with prefetching
+│   ├── bento-scan-header.tsx    # Allergen visual-precedence danger banner & purity score header
+│   ├── dashboard.tsx            # Ingestion panel (Text, Camera/Photo, Barcode) & Bento results
+│   ├── guru-chat-drawer.tsx     # Slide-over Health Guru drawer, tool badges & interaction cards
+│   ├── history-client.tsx       # Client-side exposure chart & report modal portal
+│   ├── household-status-bar.tsx # Per-member household compatibility status chips & detail dialog
+│   ├── navbar.tsx               # Global authenticated navigation bar
+│   └── ui/                      # Reusable accessible UI primitives
 ├── lib/
-│   ├── db/                      # Prisma client instance & PG pool adapter
-│   ├── supabase/                # SSR client, browser client, & proxy helpers
-│   ├── ai.ts                    # Google GenAI SDK configuration
-│   ├── schemas.ts               # Zod validation schemas for all AI outputs
-│   └── utils.ts                 # Classname utility helpers
+│   ├── ai.ts                    # Vercel AI SDK Google provider, chatModel & embeddingModel
+│   ├── db/
+│   │   ├── index.ts             # Prisma Postgres adapter connection pool
+│   │   └── vectors.ts           # pgvector semantic search & embedding helpers
+│   ├── guardrails/
+│   │   └── intent.ts            # Tier 1 fast deterministic health-domain gatekeeper
+│   ├── guru.ts                  # Health Guru prompt, message sanitizer, tool executors & persistence
+│   ├── profile.ts               # Profile tag normalization & Prisma upsert builders
+│   ├── scan.ts                  # Allergen matching patterns & citation enrichment helpers
+│   ├── schemas.ts               # Shared Zod v4 validation schemas & inferred TypeScript types
+│   └── supabase/                # Supabase SSR browser, server & proxy client helpers
 ├── prisma/
-│   └── schema.prisma            # Database schema & entity relationships
-├── public/                      # Static brand assets & icons
-├── .env.example                 # Sanitized environment variable template
-├── next.config.ts               # Security headers, CSP, & Next.js config
-└── vercel.json                  # Automated Vercel daily cron configuration
+│   ├── migrations/
+│   │   └── 0_enable_pgvector/   # Initial SQL migration enabling PostgreSQL pgvector extension
+│   └── schema.prisma            # Prisma v2 data models (profiles, vectors, monographs, chat)
+├── tests/
+│   ├── components/              # BentoScanHeader, HouseholdStatusBar & GuruChatDrawer tests
+│   ├── integration/             # Scan, Health Guru, Profile & pgvector SQL integration tests
+│   └── unit/                    # AI SDK config, guardrails, Prisma & Zod schema unit tests
+└── public/                      # Static assets & brand graphics
 ```
-
----
-
-## ⏰ Supabase Automated Keepalive
-
-On Supabase's free tier, projects are paused after 7 days of inactivity. Decode includes a built-in, zero-maintenance keep-alive architecture:
-
-1. **Vercel Cron (`vercel.json`)**: Executes `GET /api/cron/keepalive` daily at 05:00 UTC.
-2. **GitHub Actions (`.github/workflows/keepalive.yml`)**: Secondary backup runner pinging the endpoint every 2 days.
-3. **Database Reset Query**: Touches PostgreSQL via `SELECT 1` and queries the REST API, keeping the project continuously active.
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please follow these steps:
-
-1. **Fork the Repository**
-2. **Create a Feature Branch**: `git checkout -b feature/your-feature-name`
-3. **Commit Your Changes**: Follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`)
-4. **Verify Standards**: Ensure `bun run lint` and `bun run build` pass with zero errors
-5. **Open a Pull Request**
 
 ---
 
 ## 📄 License
 
-This project is licensed under the [MIT License](LICENSE).
+Distributed under the MIT License. See `LICENSE` for details.

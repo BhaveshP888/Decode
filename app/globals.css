@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter), system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-outfit), system-ui, sans-serif;
+  --font-sans: var(--font-plus-jakarta-sans), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-heading: var(--font-sans);
   --color-surface-card: #131518;
   --color-surface-raised: #1a1d22;
   --color-border-subtle: rgba(255, 255, 255, 0.07);
@@ -129,9 +129,35 @@
   }
   body {
     @apply bg-background text-foreground;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+    font-size-adjust: from-font;
   }
   html {
     @apply font-sans;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  code,
+  kbd,
+  samp {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@supports not (font-size-adjust: from-font) {
+  code,
+  kbd,
+  pre {
+    font-size: 0.9em;
+    line-height: 1.5;
   }
 }
 
