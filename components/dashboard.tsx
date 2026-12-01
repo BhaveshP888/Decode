@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef, ChangeEvent, DragEvent } from "react";
+import { useState, useEffect, useRef, useMemo, ChangeEvent, DragEvent } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "motion/react";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +35,7 @@ import {
   SlidersHorizontal,
   BookOpenText,
   ArrowSquareOut,
+  ArrowRight,
 } from "@phosphor-icons/react";
 
 export interface IngredientCitation {
@@ -162,6 +162,28 @@ interface BarcodeProduct {
 }
 
 type ScanMode = "text" | "photo" | "barcode";
+type FilterCategory = "all" | "high" | "moderate" | "low";
+
+const STARTER_SAMPLES = [
+  {
+    name: "Energy Drink",
+    tag: "High Additives",
+    ingredients:
+      "Carbonated Water, Sugar, High Fructose Corn Syrup, Citric Acid, Taurine, Sodium Citrate, Panax Ginseng Extract, Potassium Sorbate, Sodium Benzoate, Caffeine, Niacinamide, Red 40, Sucralose, Pyridoxine Hydrochloride, Cyanocobalamin",
+  },
+  {
+    name: "Barista Oat Milk",
+    tag: "Clean Baseline",
+    ingredients:
+      "Oat Base (Water, Oats 10%), Low Erucic Acid Rapeseed Oil, Dipotassium Phosphate, Calcium Carbonate, Tricalcium Phosphate, Sea Salt, Dicalcium Phosphate, Riboflavin, Vitamin D2, Vitamin B12",
+  },
+  {
+    name: "Cremora Sandwich Cookies",
+    tag: "Ultra Processed",
+    ingredients:
+      "Unbleached Enriched Flour, Sugar, Palm Oil, Soybean Oil, Cocoa Processed with Alkali, High Fructose Corn Syrup, Baking Soda, Salt, Soy Lecithin, Vanillin Artificial Flavor, Chocolate",
+  },
+];
 
 export default function Dashboard() {
   const [mode, setMode] = useState<ScanMode>("text");
@@ -172,6 +194,7 @@ export default function Dashboard() {
   const [error, setError] = useState("");
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [isFocused, setIsFocused] = useState(false);
+  const [filterCategory, setFilterCategory] = useState<FilterCategory>("all");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Photo State
@@ -398,12 +421,34 @@ export default function Dashboard() {
       }
 
       setResult(await res.json());
+      setFilterCategory("all");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "An unexpected error occurred.");
     } finally {
       setLoading(false);
     }
   };
+
+  const loadStarterSample = (sample: (typeof STARTER_SAMPLES)[number]) => {
+    setMode("text");
+    setProductName(sample.name);
+    setInput(sample.ingredients);
+    setError("");
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+      setTimeout(() => {
+        if (textareaRef.current) {
+          textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+        }
+      }, 50);
+    }
+  };
+
+  const filteredIngredients = useMemo(() => {
+    if (!result?.ingredients) return [];
+    if (filterCategory === "all") return result.ingredients;
+    return result.ingredients.filter((ing) => ing.riskLevel === filterCategory);
+  }, [result, filterCategory]);
 
   const getRiskColor = (risk: string) => {
     switch (risk) {
@@ -432,7 +477,7 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-zinc-950 text-zinc-50 font-sans selection:bg-emerald-500/30">
+    <div className="min-h-[100dvh] bg-[#0b0c0e] text-zinc-100 font-sans selection:bg-emerald-500/20">
       <Navbar />
 
       <div className="max-w-6xl mx-auto p-4 sm:p-6 md:p-12 space-y-10">
@@ -908,21 +953,74 @@ export default function Dashboard() {
                   </div>
 
                   {/* Detailed Breakdown Card */}
-                  <div className="rounded-2xl border border-white/5 bg-zinc-900/40 backdrop-blur-md overflow-hidden">
-                    <div className="p-6 border-b border-white/5 bg-zinc-900/20 flex items-center justify-between">
-                      <h3 className="font-semibold text-zinc-100 text-sm flex items-center gap-2">
+                  <div className="rounded-3xl border border-white/[0.07] bg-[#131518] backdrop-blur-xl overflow-hidden">
+                    <div className="p-5 sm:p-6 border-b border-white/[0.07] bg-[#16181d]/50 flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center gap-2">
                         <ShieldCheck size={16} className="text-emerald-400" />
-                        <span>Detailed Ingredient Breakdown</span>
-                      </h3>
-                      <span className="text-xs text-zinc-500 font-mono">
-                        {result.ingredients?.length ?? 0} ITEMS
-                      </span>
+                        <h3 className="font-semibold text-zinc-100 text-sm">
+                          Detailed Ingredient Breakdown
+                        </h3>
+                        <span className="text-xs text-zinc-500 font-mono">
+                          ({result.ingredients?.length ?? 0})
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1 p-1 bg-[#0b0c0e]/80 rounded-2xl border border-white/[0.07] text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setFilterCategory("all")}
+                          className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
+                            filterCategory === "all"
+                              ? "bg-white/10 text-white font-medium"
+                              : "text-zinc-400 hover:text-white"
+                          }`}
+                        >
+                          All ({result.ingredients?.length ?? 0})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFilterCategory("high")}
+                          className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
+                            filterCategory === "high"
+                              ? "bg-rose-500/20 text-rose-300 font-medium"
+                              : "text-zinc-400 hover:text-rose-300"
+                          }`}
+                        >
+                          High ({result.scoreBreakdown?.highConcernCount ?? 0})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFilterCategory("moderate")}
+                          className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
+                            filterCategory === "moderate"
+                              ? "bg-amber-500/20 text-amber-300 font-medium"
+                              : "text-zinc-400 hover:text-amber-300"
+                          }`}
+                        >
+                          Moderate ({result.scoreBreakdown?.moderateConcernCount ?? 0})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFilterCategory("low")}
+                          className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
+                            filterCategory === "low"
+                              ? "bg-emerald-500/20 text-emerald-300 font-medium"
+                              : "text-zinc-400 hover:text-emerald-300"
+                          }`}
+                        >
+                          Clean ({result.scoreBreakdown?.lowConcernCount ?? 0})
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="p-4">
-                      <ScrollArea className="h-[420px] pr-3">
-                        <div className="space-y-2.5">
-                          {result.ingredients?.map((ing: ScanIngredient, i: number) => {
+                    <div className="p-4 sm:p-6">
+                      <div className="space-y-3">
+                        {filteredIngredients.length === 0 ? (
+                          <div className="p-8 text-center text-zinc-500 text-sm">
+                            No ingredients found in this risk category.
+                          </div>
+                        ) : (
+                          filteredIngredients.map((ing: ScanIngredient, i: number) => {
                             const isExpanded = expandedIdx === i;
                             return (
                               <div
@@ -1116,9 +1214,9 @@ export default function Dashboard() {
                                 </AnimatePresence>
                               </div>
                             );
-                          })}
-                        </div>
-                      </ScrollArea>
+                          })
+                        )}
+                      </div>
                     </div>
                   </div>
                 </motion.div>
@@ -1130,16 +1228,45 @@ export default function Dashboard() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.3 }}
-                  className="rounded-2xl border border-white/5 bg-zinc-900/20 backdrop-blur-md p-12 flex flex-col items-center justify-center text-center space-y-4 min-h-[240px]"
+                  className="rounded-3xl border border-white/[0.07] bg-[#131518]/70 backdrop-blur-xl p-8 sm:p-12 text-center space-y-6"
                 >
-                  <div className="w-12 h-12 rounded-full bg-zinc-950 border border-white/5 flex items-center justify-center">
-                    <Scan size={20} className="text-zinc-500" />
+                  <div className="w-14 h-14 rounded-2xl bg-[#1a1d22] border border-white/10 flex items-center justify-center mx-auto text-zinc-400 shadow-inner">
+                    <Scan size={24} className="text-emerald-400" />
                   </div>
-                  <div className="space-y-1 max-w-sm">
-                    <h4 className="text-sm font-medium text-zinc-300">Ready to Scan</h4>
-                    <p className="text-xs text-zinc-500 leading-relaxed">
-                      Select text, camera photo, or barcode above to analyze safety and potential health risks.
+                  <div className="space-y-1.5 max-w-md mx-auto">
+                    <h4 className="text-base sm:text-lg font-semibold text-white">Ready to Analyze Any Label</h4>
+                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                      Upload a product photo, scan a barcode, or pick one of the sample products below to test instant decoding.
                     </p>
+                  </div>
+
+                  <div className="pt-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 block mb-3">
+                      Try a Quick Sample
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto">
+                      {STARTER_SAMPLES.map((sample) => (
+                        <button
+                          key={sample.name}
+                          type="button"
+                          onClick={() => loadStarterSample(sample)}
+                          className="group p-3.5 rounded-2xl bg-[#1a1d22]/80 hover:bg-[#1a1d22] border border-white/[0.07] hover:border-emerald-500/30 text-left transition-all active:scale-[0.98] cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs font-semibold text-zinc-200 group-hover:text-emerald-300 transition-colors">
+                              {sample.name}
+                            </span>
+                            <ArrowRight
+                              size={12}
+                              className="text-zinc-500 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all"
+                            />
+                          </div>
+                          <span className="text-[10px] text-zinc-400 bg-white/[0.04] px-2 py-0.5 rounded-full inline-block">
+                            {sample.tag}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </motion.div>
               )}
