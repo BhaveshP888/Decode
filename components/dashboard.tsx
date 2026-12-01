@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useMemo, ChangeEvent, DragEvent } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence, MotionConfig } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -185,7 +185,11 @@ const STARTER_SAMPLES = [
   },
 ];
 
-export default function Dashboard() {
+interface DashboardProps {
+  initialHouseholdMembers?: HouseholdProfileMember[];
+}
+
+export default function Dashboard({ initialHouseholdMembers }: DashboardProps) {
   const [mode, setMode] = useState<ScanMode>("text");
   const [input, setInput] = useState("");
   const [productName, setProductName] = useState("");
@@ -193,7 +197,6 @@ export default function Dashboard() {
   const [result, setResult] = useState<ScanResult | null>(null);
   const [error, setError] = useState("");
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
-  const [isFocused, setIsFocused] = useState(false);
   const [filterCategory, setFilterCategory] = useState<FilterCategory>("all");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -209,9 +212,9 @@ export default function Dashboard() {
   const [barcodeLoading, setBarcodeLoading] = useState(false);
   const [barcodeProduct, setBarcodeProduct] = useState<BarcodeProduct | null>(null);
 
-  // Household & User Safety Profile State
+  // Household & User Safety Profile State (hydrated from SSR cache when available)
   const [householdMembers, setHouseholdMembers] = useState<HouseholdProfileMember[]>(
-    DEFAULT_HOUSEHOLD_MEMBERS
+    initialHouseholdMembers ?? DEFAULT_HOUSEHOLD_MEMBERS
   );
 
   // Health Guru Drawer State
@@ -253,6 +256,10 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
+    if (initialHouseholdMembers && initialHouseholdMembers.length > 0) {
+      return;
+    }
+
     const controller = new AbortController();
 
     async function loadProfile() {
@@ -288,7 +295,7 @@ export default function Dashboard() {
 
     loadProfile();
     return () => controller.abort();
-  }, []);
+  }, [initialHouseholdMembers]);
 
   const handleInputChange = (val: string) => {
     setInput(val);
@@ -476,141 +483,133 @@ export default function Dashboard() {
     }
   };
 
+  const totalAllergensCount = useMemo(
+    () => householdMembers.reduce((sum, m) => sum + (m.allergens?.length ?? 0), 0),
+    [householdMembers]
+  );
+
   return (
-    <div className="min-h-[100dvh] bg-[#0b0c0e] text-zinc-100 font-sans selection:bg-emerald-500/20">
-      <Navbar />
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-[100dvh] bg-[#0b0c0e] text-zinc-100 font-sans selection:bg-emerald-500/20">
+        <Navbar />
 
-      <div className="max-w-6xl mx-auto p-4 sm:p-6 md:p-12 space-y-10">
-        {/* Header */}
-        <header className="space-y-4">
-          <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-white max-w-2xl leading-none">
-            Know what you <span className="text-emerald-400">consume.</span>
-          </h1>
-          <p className="text-zinc-400 text-base md:text-lg max-w-xl leading-relaxed">
-            Scan ingredients via photo, barcode, or text to expose hidden additives, artificial compounds, and health risks.
-          </p>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-10 py-7 sm:py-9 space-y-7">
+          {/* Compact Editorial Header */}
+          <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/[0.06] pb-6">
+            <div className="space-y-2">
+              <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-white leading-[1.08]">
+                Know what you <span className="text-emerald-400">consume.</span>
+              </h1>
+              <p className="text-zinc-400 text-sm sm:text-base max-w-xl leading-relaxed">
+                Decode food &amp; medicine labels via text, camera photo, or barcode to surface hidden additives, allergens, and toxicology context.
+              </p>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={handleOpenGuruGeneral}
-              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 transition-colors cursor-pointer"
-            >
-              <Sparkle size={14} weight="fill" aria-hidden="true" />
-              <span>Ask Health Guru</span>
-            </button>
-            <Link
-              href="/guru"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-zinc-900/60 hover:bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:text-white transition-colors"
-            >
-              <ChatCircleDots size={14} aria-hidden="true" />
-              <span>Health Guru Console</span>
-            </Link>
-            <Link
-              href="/profile"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-zinc-900/60 hover:bg-zinc-900 px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:text-white transition-colors"
-            >
-              <SlidersHorizontal size={14} aria-hidden="true" />
-              <span>Health Profile &amp; Allergens</span>
-            </Link>
-          </div>
-        </header>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenGuruGeneral}
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/12 hover:bg-emerald-500/20 px-4 py-2 text-xs font-semibold text-emerald-300 transition-colors duration-150 cursor-pointer"
+              >
+                <Sparkle size={14} weight="fill" aria-hidden="true" />
+                <span>Ask Health Guru</span>
+              </button>
+              <Link
+                href="/profile"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#131518] hover:bg-[#1a1d22] px-4 py-2 text-xs font-medium text-zinc-300 hover:text-white transition-colors duration-150"
+              >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span>
+                  Profile ({totalAllergensCount} {totalAllergensCount === 1 ? "allergen" : "allergens"})
+                </span>
+              </Link>
+            </div>
+          </header>
 
-        <div className="space-y-8">
-          {/* Input Panel */}
-          <div className="w-full space-y-5">
-            <motion.div
-              initial={false}
-              animate={{
-                borderColor: isFocused ? "rgba(16, 185, 129, 0.3)" : "rgba(63, 63, 70, 0.3)",
-                boxShadow: isFocused
-                  ? "0 0 20px -5px rgba(16, 185, 129, 0.15)"
-                  : "0 0 0px 0px rgba(0,0,0,0)",
-              }}
-              transition={{ duration: 0.2 }}
-              className="rounded-2xl border bg-zinc-900/40 backdrop-blur-md overflow-hidden"
-            >
-              {/* Top Bar with Mode Switcher */}
-              <div className="p-4 sm:p-6 border-b border-white/5 bg-zinc-900/20 flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Flask size={18} className="text-emerald-400" />
-                    <h3 className="font-semibold text-zinc-100 text-sm">Analyze Product Label</h3>
+          {/* Main Workspace Grid: 2-Column Bento before scan, Full-Width on results */}
+          <div className={result ? "space-y-8" : "grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"}>
+            {/* Input Panel */}
+            <div className={result ? "w-full space-y-5" : "lg:col-span-7 space-y-5"}>
+              <div className="rounded-3xl border border-white/[0.08] bg-[#131518] focus-within:border-emerald-500/35 focus-within:shadow-[0_0_24px_-6px_rgba(52,211,153,0.16)] transition-[border-color,box-shadow] duration-200 overflow-hidden shadow-lg">
+                {/* Top Bar with Mode Switcher */}
+                <div className="p-4 sm:p-5 border-b border-white/[0.07] bg-[#16181d]/60 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Flask size={17} className="text-emerald-400" />
+                      <h2 className="font-semibold text-zinc-100 text-sm">Analyze Product Label</h2>
+                    </div>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      {mode === "text" && "Type or paste comma-separated ingredients"}
+                      {mode === "photo" && "Upload or snap a photo of the nutrition/ingredient label"}
+                      {mode === "barcode" && "Lookup product barcode via OpenFoodFacts"}
+                    </p>
                   </div>
-                  <p className="text-xs text-zinc-500 mt-0.5">
-                    {mode === "text" && "Type or paste comma-separated ingredients"}
-                    {mode === "photo" && "Upload or snap a photo of the nutrition/ingredient label"}
-                    {mode === "barcode" && "Scan product barcode with instant OpenFoodFacts lookup"}
-                  </p>
+
+                  {/* Scan Mode Toggle Tabs */}
+                  <div className="flex items-center gap-1 p-1 bg-[#0b0c0e]/90 rounded-2xl border border-white/[0.07]">
+                    <button
+                      type="button"
+                      onClick={() => setMode("text")}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                        mode === "text"
+                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-sm"
+                          : "text-zinc-400 hover:text-white border border-transparent"
+                      }`}
+                    >
+                      <Flask size={14} />
+                      <span>Text</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setMode("photo")}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                        mode === "photo"
+                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-sm"
+                          : "text-zinc-400 hover:text-white border border-transparent"
+                      }`}
+                    >
+                      <Camera size={14} />
+                      <span>Photo</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setMode("barcode")}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                        mode === "barcode"
+                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-sm"
+                          : "text-zinc-400 hover:text-white border border-transparent"
+                      }`}
+                    >
+                      <Barcode size={14} />
+                      <span>Barcode</span>
+                    </button>
+                  </div>
                 </div>
 
-                {/* Scan Mode Toggle Tabs */}
-                <div className="flex items-center gap-1 p-1 bg-zinc-950/80 rounded-xl border border-white/5">
-                  <button
-                    type="button"
-                    onClick={() => setMode("text")}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                      mode === "text"
-                        ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-sm"
-                        : "text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    <Flask size={14} />
-                    <span>Text</span>
-                  </button>
+                {/* Mode-Specific Input Areas */}
+                <div className="p-4 sm:p-6 space-y-4">
+                  {/* 1. TEXT MODE */}
+                  {mode === "text" && (
+                    <div className="space-y-3">
+                      <input
+                        type="text"
+                        placeholder="Optional Product Name (e.g. Diet Coke, Amul Butter)"
+                        value={productName}
+                        onChange={(e) => setProductName(e.target.value)}
+                        className="w-full h-10 px-4 bg-[#0b0c0e]/70 border border-white/[0.08] rounded-xl text-xs sm:text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500/40 focus:ring-1 focus:ring-emerald-500/20 transition-colors"
+                      />
 
-                  <button
-                    type="button"
-                    onClick={() => setMode("photo")}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                      mode === "photo"
-                        ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-sm"
-                        : "text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    <Camera size={14} />
-                    <span>Photo / Camera</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setMode("barcode")}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                      mode === "barcode"
-                        ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-sm"
-                        : "text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    <Barcode size={14} />
-                    <span>Barcode</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Mode-Specific Input Areas */}
-              <div className="p-4 sm:p-6 space-y-4">
-                {/* 1. TEXT MODE */}
-                {mode === "text" && (
-                  <div className="space-y-3">
-                    <input
-                      type="text"
-                      placeholder="Optional Product Name (e.g. Diet Coke, Amul Butter)"
-                      value={productName}
-                      onChange={(e) => setProductName(e.target.value)}
-                      className="w-full h-10 px-4 bg-zinc-950/60 border border-zinc-800/80 rounded-xl text-xs sm:text-sm text-zinc-300 placeholder:text-zinc-700 focus:outline-none focus:border-emerald-500/30 focus:ring-1 focus:ring-emerald-500/20"
-                    />
-
-                    <Textarea
-                      ref={textareaRef}
-                      placeholder="e.g. Carbonated Water, Sugar, High Fructose Corn Syrup, Caramel Color (E150d), Phosphoric Acid, Natural Flavors, Caffeine, Sodium Benzoate..."
-                      className="min-h-[130px] max-h-[500px] bg-zinc-950/60 border-zinc-800/80 text-zinc-300 placeholder:text-zinc-700 focus-visible:ring-emerald-500/20 focus-visible:border-emerald-500/30 rounded-xl resize-none leading-relaxed text-sm p-4 overflow-hidden"
-                      value={input}
-                      onFocus={() => setIsFocused(true)}
-                      onBlur={() => setIsFocused(false)}
-                      onChange={(e) => handleInputChange(e.target.value)}
-                    />
-                  </div>
-                )}
+                      <Textarea
+                        ref={textareaRef}
+                        placeholder="e.g. Carbonated Water, Sugar, High Fructose Corn Syrup, Caramel Color (E150d), Phosphoric Acid, Natural Flavors, Caffeine, Sodium Benzoate..."
+                        className="min-h-[150px] max-h-[480px] bg-[#0b0c0e]/70 border-white/[0.08] text-zinc-200 placeholder:text-zinc-600 focus-visible:ring-emerald-500/20 focus-visible:border-emerald-500/40 rounded-2xl resize-none leading-relaxed text-sm p-4 overflow-hidden"
+                        value={input}
+                        onChange={(e) => handleInputChange(e.target.value)}
+                      />
+                    </div>
+                  )}
 
                 {/* 2. PHOTO / CAMERA MODE */}
                 {mode === "photo" && (
@@ -868,17 +867,17 @@ export default function Dashboard() {
                   )}
                 </Button>
               </div>
-            </motion.div>
+            </div>
 
             <AnimatePresence>
               {error && (
                 <motion.div
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 10 }}
-                  transition={{ duration: 0.2 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  transition={{ duration: 0.16, ease: "easeOut" }}
                 >
-                  <Alert className="bg-red-500/10 border-red-500/20 text-red-400 rounded-xl">
+                  <Alert className="bg-rose-500/10 border-rose-500/25 text-rose-300 rounded-2xl">
                     <Warning size={16} />
                     <AlertTitle className="font-semibold text-sm">Scan Failed</AlertTitle>
                     <AlertDescription className="text-xs mt-1">{error}</AlertDescription>
@@ -888,16 +887,16 @@ export default function Dashboard() {
             </AnimatePresence>
           </div>
 
-          {/* Results Panel */}
-          <div className="w-full">
+          {/* Results Panel OR Above-the-Fold Utility Rail */}
+          <div className={result ? "w-full" : "lg:col-span-5 space-y-5"}>
             <AnimatePresence mode="wait">
               {result ? (
                 <motion.div
                   key="results"
-                  initial={{ opacity: 0, y: 15 }}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -15 }}
-                  transition={{ duration: 0.4 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                   className="space-y-5"
                 >
                   {/* Allergen Safety Precedence & Biochemical Purity Header */}
@@ -1057,12 +1056,12 @@ export default function Dashboard() {
                                     >
                                       {ing.riskLevel}
                                     </Badge>
-                                    <motion.div
-                                      animate={{ rotate: isExpanded ? 180 : 0 }}
-                                      transition={{ duration: 0.2 }}
-                                    >
-                                      <CaretDown size={14} className="text-zinc-500" />
-                                    </motion.div>
+                                    <CaretDown
+                                      size={14}
+                                      className={`text-zinc-500 transition-transform duration-150 ${
+                                        isExpanded ? "rotate-180" : ""
+                                      }`}
+                                    />
                                   </div>
                                 </button>
 
@@ -1070,11 +1069,11 @@ export default function Dashboard() {
                                 <AnimatePresence initial={false}>
                                   {isExpanded && (
                                     <motion.div
-                                      initial={{ height: 0 }}
-                                      animate={{ height: "auto" }}
-                                      exit={{ height: 0 }}
-                                      transition={{ duration: 0.25, ease: "easeInOut" }}
-                                      className="border-t border-white/5 bg-zinc-950/40"
+                                      initial={{ opacity: 0, y: -4 }}
+                                      animate={{ opacity: 1, y: 0 }}
+                                      exit={{ opacity: 0 }}
+                                      transition={{ duration: 0.15, ease: "easeOut" }}
+                                      className="border-t border-white/[0.06] bg-[#0b0c0e]/60"
                                     >
                                       <div className="p-4 space-y-4 text-xs md:text-sm">
                                         {/* Origin & Category Details */}
@@ -1221,51 +1220,84 @@ export default function Dashboard() {
                   </div>
                 </motion.div>
               ) : (
-                /* Clean Empty State */
+                /* Above-the-Fold Quick Start & Health Guru Rail */
                 <motion.div
                   key="empty-state"
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.3 }}
-                  className="rounded-3xl border border-white/[0.07] bg-[#131518]/70 backdrop-blur-xl p-8 sm:p-12 text-center space-y-6"
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.18, ease: "easeOut" }}
+                  className="space-y-5"
                 >
-                  <div className="w-14 h-14 rounded-2xl bg-[#1a1d22] border border-white/10 flex items-center justify-center mx-auto text-zinc-400 shadow-inner">
-                    <Scan size={24} className="text-emerald-400" />
-                  </div>
-                  <div className="space-y-1.5 max-w-md mx-auto">
-                    <h4 className="text-base sm:text-lg font-semibold text-white">Ready to Analyze Any Label</h4>
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                      Upload a product photo, scan a barcode, or pick one of the sample products below to test instant decoding.
-                    </p>
-                  </div>
+                  {/* 1-Click Starter Samples */}
+                  <div className="rounded-3xl border border-white/[0.08] bg-[#131518] p-5 space-y-3.5 shadow-lg">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Scan size={16} className="text-emerald-400" />
+                        <h3 className="text-sm font-semibold text-white">Try a Quick Sample</h3>
+                      </div>
+                      <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                        1-Click Fill
+                      </span>
+                    </div>
 
-                  <div className="pt-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 block mb-3">
-                      Try a Quick Sample
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto">
+                    <div className="space-y-2.5">
                       {STARTER_SAMPLES.map((sample) => (
                         <button
                           key={sample.name}
                           type="button"
                           onClick={() => loadStarterSample(sample)}
-                          className="group p-3.5 rounded-2xl bg-[#1a1d22]/80 hover:bg-[#1a1d22] border border-white/[0.07] hover:border-emerald-500/30 text-left transition-all active:scale-[0.98] cursor-pointer"
+                          className="w-full group p-3 rounded-2xl bg-[#0b0c0e]/70 hover:bg-[#1a1d22] border border-white/[0.06] hover:border-emerald-500/30 text-left transition-colors duration-150 flex items-center justify-between gap-3 cursor-pointer"
                         >
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-xs font-semibold text-zinc-200 group-hover:text-emerald-300 transition-colors">
+                          <div className="min-w-0">
+                            <span className="text-xs font-semibold text-zinc-200 group-hover:text-emerald-300 transition-colors block truncate">
                               {sample.name}
                             </span>
-                            <ArrowRight
-                              size={12}
-                              className="text-zinc-500 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all"
-                            />
+                            <span className="text-[10px] text-zinc-500 mt-0.5 block">
+                              {sample.tag}
+                            </span>
                           </div>
-                          <span className="text-[10px] text-zinc-400 bg-white/[0.04] px-2 py-0.5 rounded-full inline-block">
-                            {sample.tag}
-                          </span>
+                          <ArrowRight
+                            size={14}
+                            className="text-zinc-500 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-transform duration-150 shrink-0"
+                          />
                         </button>
                       ))}
+                    </div>
+                  </div>
+
+                  {/* Personal Safety & Health Guru Card */}
+                  <div className="rounded-3xl border border-emerald-500/20 bg-gradient-to-br from-[#131518] to-emerald-950/20 p-5 space-y-3.5 shadow-lg">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-emerald-300 text-[11px] font-semibold">
+                        <Sparkle size={12} weight="fill" />
+                        <span>Decode Health Guru</span>
+                      </div>
+                      <span className="text-[11px] text-zinc-400">
+                        {householdMembers.length} {householdMembers.length === 1 ? "profile" : "profiles"} active
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-zinc-300 leading-relaxed">
+                      Cross-check food additives, hidden allergens, cleaner swaps, and medication interactions against your saved profile.
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleOpenGuruGeneral}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 px-3.5 py-2 text-xs font-semibold transition-colors duration-150 cursor-pointer"
+                      >
+                        <ChatCircleDots size={14} weight="bold" />
+                        <span>Open Quick Drawer</span>
+                      </button>
+                      <Link
+                        href="/guru"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[#0b0c0e]/70 hover:bg-[#1a1d22] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-white transition-colors duration-150"
+                      >
+                        <span>Full Console</span>
+                        <ArrowRight size={12} />
+                      </Link>
                     </div>
                   </div>
                 </motion.div>
@@ -1275,16 +1307,18 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Floating Health Guru Trigger Button */}
-      <button
-        type="button"
-        onClick={result ? handleAskGuruAboutProduct : handleOpenGuruGeneral}
-        aria-label="Open Health Guru chat drawer"
-        className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-3 text-xs sm:text-sm font-semibold shadow-[0_10px_30px_-6px_rgba(16,185,129,0.55)] transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-      >
-        <Sparkle size={18} weight="fill" aria-hidden="true" />
-        <span className="hidden sm:inline">Health Guru</span>
-      </button>
+      {/* Floating Health Guru Trigger Button when inspecting a long report */}
+      {result && (
+        <button
+          type="button"
+          onClick={handleAskGuruAboutProduct}
+          aria-label="Open Health Guru chat drawer"
+          className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-3 text-xs sm:text-sm font-semibold shadow-[0_10px_30px_-6px_rgba(16,185,129,0.55)] transition-transform duration-150 hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+        >
+          <Sparkle size={18} weight="fill" aria-hidden="true" />
+          <span className="hidden sm:inline">Ask Health Guru</span>
+        </button>
+      )}
 
       {/* Slide-Over Health Guru Drawer */}
       <GuruChatDrawer
@@ -1294,5 +1328,6 @@ export default function Dashboard() {
         initialPrompt={guruInitialPrompt}
       />
     </div>
+    </MotionConfig>
   );
 }

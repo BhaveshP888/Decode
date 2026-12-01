@@ -7,8 +7,10 @@ import {
   buildConversationMessages,
   buildSanitizedMessages,
   createOutOfDomainResponse,
+  deleteChatSessionForUser,
   ensureChatSessionAndSaveUserTurn,
   evaluateAllergenCompatibility,
+  type ChatDeleteClient,
   type ChatPersistenceClient,
 } from '@/lib/guru';
 import { z } from 'zod';
@@ -360,5 +362,65 @@ describe('Health Guru API Integration', () => {
       ingredients: ['milk', 'soy lecithin'],
     });
     expect(() => compatibilitySchema.parse({ ingredients: 'milk' })).toThrow();
+  });
+
+  it('deleteChatSessionForUser deletes owned sessions and rejects missing or unowned sessions', async () => {
+    const ownedSessions = new Set(['sess_owned']);
+    const mockDb: ChatDeleteClient = {
+      chatSession: {
+        deleteMany: async ({ where }) => {
+          if (where.userId === 'user_1' && ownedSessions.has(where.id)) {
+            ownedSessions.delete(where.id);
+            return { count: 1 };
+          }
+          return { count: 0 };
+        },
+      },
+    };
+
+    expect(await deleteChatSessionForUser('user_2', 'sess_owned', mockDb)).toEqual({
+      deleted: false,
+    });
+    expect(ownedSessions.has('sess_owned')).toBe(true);
+
+    expect(await deleteChatSessionForUser('user_1', 'sess_owned', mockDb)).toEqual({
+      deleted: true,
+    });
+    expect(ownedSessions.has('sess_owned')).toBe(false);
+
+    expect(await deleteChatSessionForUser('user_1', '   ', mockDb)).toEqual({
+      deleted: false,
+    });
+  });
+
+  it('ensureChatSessionAndSaveUserTurn skips redundant user upsert when continuing an owned session', async () => {
+    let userUpsertCalls = 0;
+    const mockDb: ChatPersistenceClient = {
+      user: {
+        upsert: async () => {
+          userUpsertCalls += 1;
+          return {};
+        },
+      },
+      chatSession: {
+        findFirst: async ({ where }) => (where.id === 'sess_1' ? { id: 'sess_1' } : null),
+        create: async () => ({ id: 'sess_new' }),
+        update: async () => ({}),
+      },
+      chatMessage: {
+        create: async () => ({}),
+      },
+    };
+
+    const resolvedId = await ensureChatSessionAndSaveUserTurn(
+      'user_1',
+      'a@b.com',
+      'sess_1',
+      'Follow-up question on BecoZinc',
+      mockDb
+    );
+
+    expect(resolvedId).toBe('sess_1');
+    expect(userUpsertCalls).toBe(0);
   });
 });

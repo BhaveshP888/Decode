@@ -17,6 +17,7 @@ import {
   isRetryableModelAvailabilityError,
 } from '@/lib/ai';
 import { prisma } from '@/lib/db';
+import { sessionsCache } from '@/lib/cache';
 import { createClient } from '@/lib/supabase/server';
 import { validateHealthDomain, OUT_OF_DOMAIN_REFUSAL } from '@/lib/guardrails/intent';
 import {
@@ -24,6 +25,7 @@ import {
   ProductContextSchema,
   buildConversationMessages,
   createOutOfDomainUIMessageResponse,
+  deleteChatSessionForUser,
   ensureChatSessionAndSaveUserTurn,
   executeCleanSwapsSearch,
   executePersonalCompatibility,
@@ -33,6 +35,11 @@ import {
   persistAssistantMessage,
   type InputChatMessage,
 } from '@/lib/guru';
+import {
+  RATE_LIMIT_POLICIES,
+  apiRateLimiter,
+  buildRateLimitHeaders,
+} from '@/lib/rate-limit';
 
 export const maxDuration = 60;
 
@@ -49,21 +56,23 @@ export async function GET() {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    const sessions = await prisma.chatSession.findMany({
-      where: { userId: user.id },
-      orderBy: { updatedAt: 'desc' },
-      take: 25,
-      include: {
-        messages: {
-          orderBy: { createdAt: 'asc' },
-          select: {
-            id: true,
-            role: true,
-            content: true,
-            createdAt: true,
+    const sessions = await sessionsCache.getOrCompute(`sessions:${user.id}`, async () => {
+      return await prisma.chatSession.findMany({
+        where: { userId: user.id },
+        orderBy: { updatedAt: 'desc' },
+        take: 25,
+        include: {
+          messages: {
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              role: true,
+              content: true,
+              createdAt: true,
+            },
           },
         },
-      },
+      });
     });
 
     return NextResponse.json({ sessions });
@@ -83,6 +92,14 @@ export async function POST(req: NextRequest) {
 
     if (!user) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
+    const rateLimit = apiRateLimiter.check(`guru:${user.id}`, RATE_LIMIT_POLICIES.guruChat);
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many chat requests. Please wait a moment and try again.' },
+        { status: 429, headers: buildRateLimitHeaders(rateLimit) }
+      );
     }
 
     let rawBody: unknown;
@@ -247,7 +264,7 @@ export async function POST(req: NextRequest) {
         onFinish: async ({ text, toolCalls }) => {
           // Asynchronous persistence to PostgreSQL ChatMessage
           if (text.trim().length > 0) {
-            await persistAssistantMessage(resolvedSessionId, text, toolCalls);
+            await persistAssistantMessage(resolvedSessionId, text, toolCalls, user.id);
           }
         },
       });
@@ -364,6 +381,48 @@ export async function POST(req: NextRequest) {
     });
   } catch (error) {
     console.error('Health Guru endpoint error:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
+    const urlSessionId = req.nextUrl.searchParams.get('sessionId');
+    let bodySessionId: string | undefined;
+    if (!urlSessionId) {
+      try {
+        const raw = (await req.json()) as { sessionId?: unknown };
+        if (typeof raw?.sessionId === 'string') {
+          bodySessionId = raw.sessionId;
+        }
+      } catch {
+        // Ignore empty or non-JSON body when sessionId query param is missing
+      }
+    }
+
+    const sessionId = (urlSessionId ?? bodySessionId ?? '').trim();
+    if (!sessionId) {
+      return NextResponse.json({ error: 'Valid sessionId is required.' }, { status: 400 });
+    }
+
+    const { deleted } = await deleteChatSessionForUser(user.id, sessionId);
+    if (!deleted) {
+      return NextResponse.json({ error: 'Consultation session not found.' }, { status: 404 });
+    }
+
+    return NextResponse.json({ deleted: true, sessionId });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error('Failed to delete Health Guru session:', message);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

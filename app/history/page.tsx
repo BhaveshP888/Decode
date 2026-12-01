@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { prisma } from '@/lib/db'
 import { redirect } from 'next/navigation'
@@ -21,25 +22,40 @@ export default async function HistoryPage() {
     redirect('/login')
   }
 
-  const scans = await prisma.scan.findMany({
-    where: { userId: user.id },
-    orderBy: { createdAt: 'desc' },
-    include: {
-      ingredients: {
-        include: {
-          ingredient: true,
-        },
-      },
+  const getCachedHistoryData = unstable_cache(
+    async () => {
+      const [userScans, userExposures] = await Promise.all([
+        prisma.scan.findMany({
+          where: { userId: user.id },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          include: {
+            ingredients: {
+              include: {
+                ingredient: true,
+              },
+            },
+          },
+        }),
+        prisma.exposureTracking.findMany({
+          where: { userId: user.id },
+          orderBy: { exposureCount: 'desc' },
+          take: 50,
+          include: {
+            ingredient: true,
+          },
+        }),
+      ])
+      return { scans: userScans, exposures: userExposures }
     },
-  })
+    ['history-page-data', user.id],
+    {
+      tags: [`scans:${user.id}`],
+      revalidate: 120,
+    }
+  )
 
-  const exposures = await prisma.exposureTracking.findMany({
-    where: { userId: user.id },
-    orderBy: { exposureCount: 'desc' },
-    include: {
-      ingredient: true,
-    },
-  })
+  const { scans, exposures } = await getCachedHistoryData()
 
   // Compute real macro health telemetry
   const totalScans = scans.length

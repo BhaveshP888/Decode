@@ -21,7 +21,7 @@ describe('AI SDK Configuration', () => {
     expect(embeddingModel).toBeDefined();
     expect(chatModel.modelId).toBe('gemini-3.8-flash');
     expect(fallbackChatModel.modelId).toBe('gemini-3.5-flash-lite');
-    expect(guardrailModel.modelId).toBe('gemini-3.1-flash-lite');
+    expect(guardrailModel.modelId).toBe('gemini-3.5-flash-lite');
     expect(DECISION_GUARDRAIL_MODEL_ID).toBe('baseten/mammoth-1');
     expect(embeddingModel.modelId).toBe('gemini-embedding-2');
     expect(EMBEDDING_DIMENSIONS).toBe(768);
