@@ -392,15 +392,28 @@ export function GuruChatDrawer({
   const setInputValue = (value: string) => {
     setDraft({ seed: initialPrompt, value });
   };
+  const [resolvedSessionId, setResolvedSessionId] = useState<string | undefined>(sessionId);
+  const activeSessionId = sessionId ?? resolvedSessionId;
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport({
-        api: "/api/chat/guru",
-      }),
-    []
-  );
+  const transport = useMemo(() => {
+    const fetchWithSession: typeof fetch = Object.assign(
+      async (input: URL | RequestInfo, init?: RequestInit) => {
+        const response = await globalThis.fetch(input, init);
+        const headerSessionId = response.headers.get("X-Chat-Session-Id");
+        if (headerSessionId) {
+          setResolvedSessionId(headerSessionId);
+        }
+        return response;
+      },
+      { preconnect: globalThis.fetch.preconnect }
+    );
+
+    return new DefaultChatTransport({
+      api: "/api/chat/guru",
+      fetch: fetchWithSession,
+    });
+  }, []);
 
   const { messages, sendMessage, status, error, stop, clearError } = useChat({
     id: sessionId,
@@ -422,8 +435,10 @@ export function GuruChatDrawer({
   }, [isOpen, onClose]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, status]);
+    messagesEndRef.current?.scrollIntoView({
+      behavior: isStreaming ? "auto" : "smooth",
+    });
+  }, [messages.length, isStreaming]);
 
   if (!isOpen) {
     return null;
@@ -451,7 +466,7 @@ export function GuruChatDrawer({
       { text: trimmed },
       {
         body: {
-          ...(sessionId ? { sessionId } : {}),
+          ...(activeSessionId ? { sessionId: activeSessionId } : {}),
           ...(productContext ? { productContext } : {}),
         },
       }

@@ -14,11 +14,16 @@ jobs:
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          RESPONSE=$(curl -s -w "\nHTTP_STATUS:%{http_code}" -H "Authorization: Bearer $CRON_SECRET" https://decode-dusky.vercel.app/api/cron/keepalive)
+          if [ -z "$CRON_SECRET" ]; then
+            echo "Error: CRON_SECRET repository secret is not configured in GitHub Actions."
+            exit 1
+          fi
+
+          RESPONSE=$(curl -sS --max-time 25 --retry 2 --retry-delay 5 -w "\nHTTP_STATUS:%{http_code}" -H "Authorization: Bearer $CRON_SECRET" https://decode-dusky.vercel.app/api/cron/keepalive)
           echo "$RESPONSE"
+
           STATUS=$(echo "$RESPONSE" | grep "HTTP_STATUS" | cut -d':' -f2)
-          if [ "$STATUS" -ne 200 ]; then
-            echo "Keepalive ping returned status: $STATUS"
-            # Do not fail hard to avoid GitHub Actions disable warnings if app is rebuilding
-            exit 0
+          if [ "$STATUS" != "200" ]; then
+            echo "Keepalive ping failed with HTTP status: $STATUS"
+            exit 1
           fi

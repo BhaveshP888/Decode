@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import { generateObject } from "ai";
-import { chatModel } from "@/lib/ai";
+import { FAST_THINKING_PROVIDER_OPTIONS, chatModel } from "@/lib/ai";
 import { prisma } from "@/lib/db";
 import { createClient } from "@/lib/supabase/server";
 import { WeeklyPlanSchema } from "@/lib/schemas";
+import { weeklyPlanCache } from "@/lib/cache";
+import {
+  RATE_LIMIT_POLICIES,
+  apiRateLimiter,
+  buildRateLimitHeaders,
+} from "@/lib/rate-limit";
 
 export const maxDuration = 60;
 
@@ -14,6 +20,25 @@ export async function GET() {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const cacheKey = `weekly-plan:${user.id}`;
+    const cachedPlan = weeklyPlanCache.get(cacheKey);
+    if (cachedPlan !== undefined) {
+      return NextResponse.json(cachedPlan, {
+        headers: { "X-Cache": "HIT" },
+      });
+    }
+
+    const rateLimit = apiRateLimiter.check(
+      `weekly-plan:${user.id}`,
+      RATE_LIMIT_POLICIES.weeklyPlan
+    );
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: "Weekly plan generation limit reached. Please try again later." },
+        { status: 429, headers: buildRateLimitHeaders(rateLimit) }
+      );
     }
 
     // Fetch user's exposures
@@ -55,6 +80,7 @@ Provide:
       model: chatModel,
       schema: WeeklyPlanSchema,
       prompt,
+      providerOptions: FAST_THINKING_PROVIDER_OPTIONS,
     });
 
     const validation = WeeklyPlanSchema.safeParse(rawData);
@@ -64,7 +90,11 @@ Provide:
       return NextResponse.json({ error: "Failed to generate valid plan format" }, { status: 502 });
     }
 
-    return NextResponse.json(validation.data);
+    weeklyPlanCache.set(cacheKey, validation.data);
+
+    return NextResponse.json(validation.data, {
+      headers: { "X-Cache": "MISS" },
+    });
   } catch (error: unknown) {
     console.error("Error generating weekly plan:", error);
 

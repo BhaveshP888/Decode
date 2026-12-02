@@ -1,4 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { barcodeCache } from '@/lib/cache'
+import {
+  RATE_LIMIT_POLICIES,
+  apiRateLimiter,
+  buildRateLimitHeaders,
+} from '@/lib/rate-limit'
 
 interface OpenFoodFactsResponse {
   status: number
@@ -13,6 +19,17 @@ interface OpenFoodFactsResponse {
   }
 }
 
+interface BarcodeLookupPayload {
+  found: boolean
+  barcode: string
+  productName?: string
+  ingredientsText?: string
+  imageUrl?: string | null
+  brands?: string | null
+  hasIngredients?: boolean
+  message?: string
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
   const barcode = searchParams.get('code')?.trim()
@@ -22,6 +39,27 @@ export async function GET(request: NextRequest) {
       { error: 'Valid numeric barcode between 4 and 20 digits is required.' },
       { status: 400 },
     )
+  }
+
+  const clientIp =
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anonymous'
+  const rateLimit = apiRateLimiter.check(`barcode:${clientIp}`, RATE_LIMIT_POLICIES.barcode)
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: 'Too many barcode lookups. Please wait a moment and try again.' },
+      { status: 429, headers: buildRateLimitHeaders(rateLimit) },
+    )
+  }
+
+  const cacheKey = `barcode:${barcode}`
+  const cached = barcodeCache.get(cacheKey) as BarcodeLookupPayload | undefined
+  if (cached) {
+    return NextResponse.json(cached, {
+      headers: {
+        'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+        'X-Cache': 'HIT',
+      },
+    })
   }
 
   try {
@@ -35,6 +73,7 @@ export async function GET(request: NextRequest) {
           'User-Agent': 'Decode - IngredientAnalyzer/1.0 (https://decode-dusky.vercel.app)',
         },
         signal: controller.signal,
+        next: { revalidate: 3600 },
       },
     )
 
@@ -59,7 +98,7 @@ export async function GET(request: NextRequest) {
       const ingredientsText =
         data.product.ingredients_text || data.product.ingredients_text_en || ''
 
-      return NextResponse.json({
+      const payload: BarcodeLookupPayload = {
         found: true,
         barcode,
         productName,
@@ -67,14 +106,25 @@ export async function GET(request: NextRequest) {
         imageUrl: data.product.image_url ?? null,
         brands: data.product.brands ?? null,
         hasIngredients: Boolean(ingredientsText.trim()),
+      }
+      barcodeCache.set(cacheKey, payload)
+
+      return NextResponse.json(payload, {
+        headers: {
+          'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+          'X-Cache': 'MISS',
+        },
       })
     }
 
-    return NextResponse.json({
+    const notFoundPayload: BarcodeLookupPayload = {
       found: false,
       barcode,
       message: 'Product barcode was not recognized. Please snap or upload a photo of the label.',
-    })
+    }
+    barcodeCache.set(cacheKey, notFoundPayload, 5 * 60_000)
+
+    return NextResponse.json(notFoundPayload)
   } catch {
     return NextResponse.json(
       {

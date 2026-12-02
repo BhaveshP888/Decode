@@ -7,6 +7,15 @@ import {
   buildUserUpsertData,
   buildProfileUpsertData,
 } from '@/lib/profile';
+import {
+  getCachedUserProfile,
+  revalidateUserProfileData,
+} from '@/lib/data/user-profile';
+import {
+  RATE_LIMIT_POLICIES,
+  apiRateLimiter,
+  buildRateLimitHeaders,
+} from '@/lib/rate-limit';
 
 export async function GET() {
   try {
@@ -19,11 +28,7 @@ export async function GET() {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    const profile = await prisma.userProfile.findUnique({
-      where: { userId: user.id },
-      include: { householdMembers: true },
-    });
-
+    const profile = await getCachedUserProfile(user.id);
     return NextResponse.json({ profile });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown error';
@@ -41,6 +46,14 @@ export async function PUT(req: NextRequest) {
 
     if (!user) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
+    const rateLimit = apiRateLimiter.check(`profile:${user.id}`, RATE_LIMIT_POLICIES.profileWrite);
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many profile updates. Please wait a moment and try again.' },
+        { status: 429, headers: buildRateLimitHeaders(rateLimit) }
+      );
     }
 
     let body: unknown;
@@ -66,6 +79,8 @@ export async function PUT(req: NextRequest) {
     const profile = await prisma.userProfile.upsert(
       buildProfileUpsertData(user.id, normalized)
     );
+
+    revalidateUserProfileData(user.id);
 
     return NextResponse.json({ profile });
   } catch (error: unknown) {

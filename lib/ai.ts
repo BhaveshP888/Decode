@@ -7,12 +7,30 @@ if (!apiKey) {
   console.warn('Neither GOOGLE_GENERATIVE_AI_API_KEY nor GEMINIAI_API_KEY is defined in environment variables.');
 }
 
+// Latest balanced Flash model for agentic, multimodal, and structured tasks
 export const CHAT_MODEL_ID = 'gemini-3.8-flash' as const;
+// Latest & fastest 3.5 Flash-Lite model for high-throughput, low-latency classification & fallback
 export const FALLBACK_CHAT_MODEL_ID = 'gemini-3.5-flash-lite' as const;
-export const GUARDRAIL_MODEL_ID = 'gemini-3.1-flash-lite' as const;
+export const GUARDRAIL_MODEL_ID = 'gemini-3.5-flash-lite' as const;
 export const DECISION_GUARDRAIL_MODEL_ID = 'baseten/mammoth-1' as const;
 export const EMBEDDING_MODEL_ID = 'gemini-embedding-2' as const;
 export const EMBEDDING_DIMENSIONS = 768 as const;
+
+export const FAST_THINKING_PROVIDER_OPTIONS = {
+  google: {
+    thinkingConfig: {
+      thinkingLevel: 'low' as const,
+    },
+  },
+};
+
+export const MINIMAL_THINKING_PROVIDER_OPTIONS = {
+  google: {
+    thinkingConfig: {
+      thinkingLevel: 'minimal' as const,
+    },
+  },
+};
 
 export function hasAiGatewayAuth(): boolean {
   return Boolean(

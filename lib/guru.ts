@@ -4,6 +4,12 @@ import {
 } from 'ai';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
+import {
+  cleanSwapsCache,
+  invalidateUserSessionCaches,
+  toxicologyCache,
+} from '@/lib/cache';
+import { getCachedUserProfile } from '@/lib/data/user-profile';
 import { OUT_OF_DOMAIN_REFUSAL } from '@/lib/guardrails/intent';
 import { findCleanerSwaps, searchToxicologyVector, generateTextEmbedding } from '@/lib/db/vectors';
 import { buildUserUpsertData } from '@/lib/profile';
@@ -139,19 +145,25 @@ export async function executeScanHistory(userId: string, limitDays: number = 30)
 }
 
 export async function executeToxicologySearch(query: string) {
-  const embedding = await generateTextEmbedding(query);
-  return await searchToxicologyVector({ queryEmbedding: embedding, limit: 2 });
+  const normalizedKey = `tox:${query.trim().toLowerCase()}`;
+  return await toxicologyCache.getOrCompute(normalizedKey, async () => {
+    const embedding = await generateTextEmbedding(query);
+    return await searchToxicologyVector({ queryEmbedding: embedding, limit: 2 });
+  });
 }
 
 export async function executeCleanSwapsSearch(userId: string, category: string) {
-  const profile = await prisma.userProfile.findUnique({ where: { userId } });
+  const profile = await getCachedUserProfile(userId);
   const userAllergens = profile?.allergens || [];
-  const embedding = await generateTextEmbedding(category);
-  return await findCleanerSwaps({ targetEmbedding: embedding, category, userAllergens, limit: 3 });
+  const normalizedKey = `swaps:${userId}:${category.trim().toLowerCase()}`;
+  return await cleanSwapsCache.getOrCompute(normalizedKey, async () => {
+    const embedding = await generateTextEmbedding(category);
+    return await findCleanerSwaps({ targetEmbedding: embedding, category, userAllergens, limit: 3 });
+  });
 }
 
 export async function executePersonalCompatibility(userId: string, ingredients: string[]) {
-  const profile = await prisma.userProfile.findUnique({ where: { userId } });
+  const profile = await getCachedUserProfile(userId);
   const userAllergens = profile?.allergens || [];
   return evaluateAllergenCompatibility(userAllergens, ingredients);
 }
@@ -185,6 +197,14 @@ export interface ChatPersistenceClient {
   };
 }
 
+export interface ChatDeleteClient {
+  chatSession: {
+    deleteMany: (args: {
+      where: { id: string; userId: string };
+    }) => Promise<{ count: number }>;
+  };
+}
+
 export function buildChatSessionTitle(message: string, maxLength: number = 60): string {
   const normalized = message.replace(/\s+/g, ' ').trim();
   if (!normalized) {
@@ -205,10 +225,9 @@ export async function ensureChatSessionAndSaveUserTurn(
 ): Promise<string | undefined> {
   const trimmedMessage = userMessage.trim();
   try {
-    await db.user.upsert(buildUserUpsertData(userId, userEmail));
-
     let resolvedSessionId: string | undefined;
 
+    // Check existing session ownership first to skip redundant user upsert on follow-up turns
     if (existingSessionId && existingSessionId.trim().length > 0) {
       const existing = await db.chatSession.findFirst({
         where: { id: existingSessionId.trim(), userId },
@@ -220,6 +239,7 @@ export async function ensureChatSessionAndSaveUserTurn(
     }
 
     if (!resolvedSessionId) {
+      await db.user.upsert(buildUserUpsertData(userId, userEmail));
       const created = await db.chatSession.create({
         data: {
           userId,
@@ -245,6 +265,7 @@ export async function ensureChatSessionAndSaveUserTurn(
       });
     }
 
+    invalidateUserSessionCaches(userId);
     return resolvedSessionId;
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Unknown error';
@@ -253,14 +274,40 @@ export async function ensureChatSessionAndSaveUserTurn(
   }
 }
 
+export async function deleteChatSessionForUser(
+  userId: string,
+  sessionId: string,
+  db: ChatDeleteClient = prisma
+): Promise<{ deleted: boolean }> {
+  const trimmedId = sessionId.trim();
+  if (!trimmedId) {
+    return { deleted: false };
+  }
+
+  const result = await db.chatSession.deleteMany({
+    where: {
+      id: trimmedId,
+      userId,
+    },
+  });
+
+  if (result.count > 0) {
+    invalidateUserSessionCaches(userId);
+    return { deleted: true };
+  }
+
+  return { deleted: false };
+}
+
 export async function persistAssistantMessage(
   sessionId: string | undefined,
   text: string,
-  toolCalls?: unknown
+  toolCalls?: unknown,
+  userId?: string
 ) {
   if (!sessionId) return null;
   try {
-    return await prisma.chatMessage.create({
+    const created = await prisma.chatMessage.create({
       data: {
         sessionId,
         role: 'assistant',
@@ -268,6 +315,10 @@ export async function persistAssistantMessage(
         toolCalls: toolCalls ? JSON.parse(JSON.stringify(toolCalls)) : undefined,
       },
     });
+    if (userId) {
+      invalidateUserSessionCaches(userId);
+    }
+    return created;
   } catch (e) {
     console.error('Failed to persist chat turn:', e);
     return null;

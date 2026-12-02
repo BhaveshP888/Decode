@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { generateObject } from 'ai'
-import { chatModel } from '@/lib/ai'
+import { FAST_THINKING_PROVIDER_OPTIONS, chatModel } from '@/lib/ai'
 import { prisma } from '@/lib/db'
 import { createClient } from '@/lib/supabase/server'
 import { Prisma } from '@prisma/client'
@@ -160,6 +160,7 @@ Provide:
       model: chatModel,
       schema: ComparisonResultSchema,
       prompt,
+      providerOptions: FAST_THINKING_PROVIDER_OPTIONS,
     })
 
     const validation = ComparisonResultSchema.safeParse(rawComparison)

@@ -1,15 +1,27 @@
+import { revalidateTag } from 'next/cache'
 import { NextRequest, NextResponse } from 'next/server'
 import { generateObject } from 'ai'
-import { chatModel } from '@/lib/ai'
+import { FAST_THINKING_PROVIDER_OPTIONS, chatModel } from '@/lib/ai'
 import { prisma } from '@/lib/db'
 import { createClient } from '@/lib/supabase/server'
 import { Prisma } from '@prisma/client'
 import { ScanResultSchema } from '@/lib/schemas'
 import {
   enrichIngredientsWithAllergensAndCitations,
+  type DbIngredientWithCitation,
   type ScanIngredient,
   type ScanResult,
 } from '@/lib/scan'
+import { getCachedUserProfile } from '@/lib/data/user-profile'
+import {
+  invalidateUserScanCaches,
+  scanIngredientsCache,
+} from '@/lib/cache'
+import {
+  RATE_LIMIT_POLICIES,
+  apiRateLimiter,
+  buildRateLimitHeaders,
+} from '@/lib/rate-limit'
 
 const MAX_IMAGE_BASE64_LENGTH = 7_000_000 // ~5MB binary
 
@@ -27,6 +39,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: 'Authentication required. Please sign in to scan ingredients.' },
         { status: 401 }
+      )
+    }
+
+    const rateLimit = apiRateLimiter.check(`scan:${user.id}`, RATE_LIMIT_POLICIES.scan)
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { error: 'Scan rate limit reached. Please wait a moment and try again.' },
+        { status: 429, headers: buildRateLimitHeaders(rateLimit) }
       )
     }
 
@@ -56,10 +76,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid input type' }, { status: 400 })
     }
 
-    // 2. Fetch user's UserProfile for allergen checking and profile linking
-    const userProfile = await prisma.userProfile.findUnique({
-      where: { userId: user.id },
-    })
+    // 2. Fetch user's cached UserProfile for allergen checking and profile linking
+    const userProfile = await getCachedUserProfile(user.id)
 
     const baseSystemPrompt = `CRITICAL DIRECTIVE:
 You are an expert, objective chemical and ingredient analyst for packaged foods, drinks, and medicines.
@@ -99,23 +117,48 @@ ${String(rawInput).trim()}
       contentParts.push({ type: 'text', text: promptText })
     }
 
-    // 3. Call generateObject with chatModel and ScanResultSchema
+    // 3. Call generateObject with chatModel and fast low-thinking config
     const { object: rawResult } = await generateObject({
       model: chatModel,
       schema: ScanResultSchema,
       messages: [{ role: 'user' as const, content: contentParts }],
+      providerOptions: FAST_THINKING_PROVIDER_OPTIONS,
     })
 
-    // 4. Query prisma.ingredient with include: { citation: true } to attach 0ms relational citations
+    // 4. Lookup relational citations using per-ingredient cache + batched DB fallback for misses
     const normalisedNames = (rawResult.ingredients ?? []).map((ing) => ing.normalisedName)
-    const dbIngredients = await prisma.ingredient.findMany({
-      where: {
-        name: { in: normalisedNames },
-      },
-      include: {
-        citation: true,
-      },
-    })
+    const dbIngredients: DbIngredientWithCitation[] = []
+    const missingNames: string[] = []
+    for (const name of normalisedNames) {
+      const cachedIng = scanIngredientsCache.get(`ing:${name}`) as
+        | DbIngredientWithCitation
+        | null
+        | undefined
+      if (cachedIng === undefined) {
+        missingNames.push(name)
+      } else if (cachedIng !== null) {
+        dbIngredients.push(cachedIng)
+      }
+    }
+
+    if (missingNames.length > 0) {
+      const fetched = await prisma.ingredient.findMany({
+        where: {
+          name: { in: missingNames },
+        },
+        include: {
+          citation: true,
+        },
+      })
+      const fetchedByName = new Map(fetched.map((row) => [row.name, row]))
+      for (const name of missingNames) {
+        const match = fetchedByName.get(name) ?? null
+        scanIngredientsCache.set(`ing:${name}`, match)
+        if (match) {
+          dbIngredients.push(match)
+        }
+      }
+    }
 
     // 5. Post-process extracted ingredients: allergen checking & citation attachment
     const userAllergens = userProfile?.allergens ?? []
@@ -135,6 +178,12 @@ ${String(rawInput).trim()}
     try {
       const fallbackInput = rawInput || (productName ? `Photo scan of ${productName}` : 'Photo scan label')
       await persistScan(user, fallbackInput, inputType ?? 'text', finalResult, productName, userProfile?.id ?? null)
+      invalidateUserScanCaches(user.id)
+      try {
+        revalidateTag(`scans:${user.id}`, 'max')
+      } catch {
+        // Ignore outside Next.js server context
+      }
     } catch (err) {
       console.warn('Non-fatal: failed to persist scan', err)
     }
