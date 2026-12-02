@@ -8,11 +8,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import Navbar from "@/components/navbar";
-import { BentoScanHeader, type AllergenAlert } from "@/components/bento-scan-header";
+import { BentoScanHeader } from "@/components/bento-scan-header";
 import {
-  HouseholdStatusBar,
-  type HouseholdProfileMember,
-} from "@/components/household-status-bar";
+  STARTER_SAMPLES,
+  useScan,
+  type ScanIngredient,
+} from "@/components/scan-provider";
 import {
   GuruChatDrawer,
   type GuruProductContext,
@@ -87,40 +88,10 @@ export function IngredientCitationCard({ citation }: { citation: IngredientCitat
   );
 }
 
-interface ScanIngredient {
-  name: string;
-  normalisedName: string;
-  origin?: string;
-  category?: string;
-  pros?: string[];
-  cons?: string[];
-  longTermEffects?: {
-    positive?: string[];
-    negative?: string[];
-  };
-  riskLevel?: "low" | "moderate" | "high";
-  counter?: {
-    needed?: boolean;
-    nutrients?: string[];
-    suggestions?: string[];
-  };
-  didYouKnow?: string;
-  allergenConflict?: boolean;
-  citation?: IngredientCitation;
-}
-
-interface ScanResult {
-  overallScore: number;
-  summary: string;
-  scoreBreakdown: {
-    highConcernCount: number;
-    moderateConcernCount: number;
-    lowConcernCount: number;
-    biggestConcern: string;
-    easiestFix: string;
-  };
-  ingredients: ScanIngredient[];
-  allergenAlert?: AllergenAlert;
+export interface DashboardUserProfile {
+  allergens: string[];
+  dietaryRegimes: string[];
+  healthConditions: string[];
 }
 
 interface ProfileApiResponse {
@@ -129,98 +100,64 @@ interface ProfileApiResponse {
     allergens: string[];
     dietaryRegimes: string[];
     healthConditions: string[];
-    householdMembers?: Array<{
-      id: string;
-      name: string;
-      allergens: string[];
-      dietaryRegimes: string[];
-      healthConditions: string[];
-    }>;
   } | null;
 }
 
-const DEFAULT_HOUSEHOLD_MEMBERS: HouseholdProfileMember[] = [
-  {
-    id: "self",
-    name: "Self",
-    role: "Self",
-    allergens: [],
-    dietaryRegimes: [],
-    healthConditions: [],
-  },
-];
-
-interface BarcodeProduct {
-  found: boolean;
-  barcode?: string;
-  productName?: string;
-  ingredientsText?: string;
-  imageUrl?: string;
-  brands?: string;
-  message?: string;
-  hasIngredients?: boolean;
-}
-
-type ScanMode = "text" | "photo" | "barcode";
-type FilterCategory = "all" | "high" | "moderate" | "low";
-
-const STARTER_SAMPLES = [
-  {
-    name: "Energy Drink",
-    tag: "High Additives",
-    ingredients:
-      "Carbonated Water, Sugar, High Fructose Corn Syrup, Citric Acid, Taurine, Sodium Citrate, Panax Ginseng Extract, Potassium Sorbate, Sodium Benzoate, Caffeine, Niacinamide, Red 40, Sucralose, Pyridoxine Hydrochloride, Cyanocobalamin",
-  },
-  {
-    name: "Barista Oat Milk",
-    tag: "Clean Baseline",
-    ingredients:
-      "Oat Base (Water, Oats 10%), Low Erucic Acid Rapeseed Oil, Dipotassium Phosphate, Calcium Carbonate, Tricalcium Phosphate, Sea Salt, Dicalcium Phosphate, Riboflavin, Vitamin D2, Vitamin B12",
-  },
-  {
-    name: "Cremora Sandwich Cookies",
-    tag: "Ultra Processed",
-    ingredients:
-      "Unbleached Enriched Flour, Sugar, Palm Oil, Soybean Oil, Cocoa Processed with Alkali, High Fructose Corn Syrup, Baking Soda, Salt, Soy Lecithin, Vanillin Artificial Flavor, Chocolate",
-  },
-];
-
 interface DashboardProps {
-  initialHouseholdMembers?: HouseholdProfileMember[];
+  initialProfile?: DashboardUserProfile;
 }
 
-export default function Dashboard({ initialHouseholdMembers }: DashboardProps) {
-  const [mode, setMode] = useState<ScanMode>("text");
-  const [input, setInput] = useState("");
-  const [productName, setProductName] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<ScanResult | null>(null);
-  const [error, setError] = useState("");
-  const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
-  const [filterCategory, setFilterCategory] = useState<FilterCategory>("all");
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+export default function Dashboard({ initialProfile }: DashboardProps) {
+  const {
+    mode,
+    setMode,
+    input,
+    setInput,
+    productName,
+    setProductName,
+    loading,
+    result,
+    error,
+    setError,
+    expandedIdx,
+    setExpandedIdx,
+    filterCategory,
+    setFilterCategory,
+    photoPreview,
+    photoBase64,
+    setPhotoData,
+    barcodeQuery,
+    setBarcodeQuery,
+    barcodeLoading,
+    barcodeProduct,
+    hasUnseenResult,
+    markResultSeen,
+    lookupBarcode: handleBarcodeLookup,
+    startScan: handleScan,
+    loadStarterSample: seedStarterSample,
+    resetScanResult,
+  } = useScan();
 
-  // Photo State
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
-  const [photoBase64, setPhotoBase64] = useState<string | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
-  // Barcode State
-  const [barcodeQuery, setBarcodeQuery] = useState("");
-  const [barcodeLoading, setBarcodeLoading] = useState(false);
-  const [barcodeProduct, setBarcodeProduct] = useState<BarcodeProduct | null>(null);
-
-  // Household & User Safety Profile State (hydrated from SSR cache when available)
-  const [householdMembers, setHouseholdMembers] = useState<HouseholdProfileMember[]>(
-    initialHouseholdMembers ?? DEFAULT_HOUSEHOLD_MEMBERS
+  // User Safety Profile State (hydrated from SSR cache when available)
+  const [userProfile, setUserProfile] = useState<DashboardUserProfile>(
+    initialProfile ?? { allergens: [], dietaryRegimes: [], healthConditions: [] }
   );
 
   // Health Guru Drawer State
   const [isGuruOpen, setIsGuruOpen] = useState(false);
   const [guruContext, setGuruContext] = useState<GuruProductContext | null>(null);
   const [guruInitialPrompt, setGuruInitialPrompt] = useState("");
+
+  useEffect(() => {
+    if (hasUnseenResult) {
+      markResultSeen();
+    }
+  }, [hasUnseenResult, markResultSeen]);
 
   const handleOpenGuruGeneral = () => {
     setGuruContext(null);
@@ -256,7 +193,7 @@ export default function Dashboard({ initialHouseholdMembers }: DashboardProps) {
   };
 
   useEffect(() => {
-    if (initialHouseholdMembers && initialHouseholdMembers.length > 0) {
+    if (initialProfile) {
       return;
     }
 
@@ -269,33 +206,19 @@ export default function Dashboard({ initialHouseholdMembers }: DashboardProps) {
         const data = (await res.json()) as ProfileApiResponse;
         if (!data.profile) return;
 
-        const mappedMembers: HouseholdProfileMember[] = [
-          {
-            id: "self",
-            name: "Self",
-            role: "Self",
-            allergens: data.profile.allergens ?? [],
-            dietaryRegimes: data.profile.dietaryRegimes ?? [],
-            healthConditions: data.profile.healthConditions ?? [],
-          },
-          ...(data.profile.householdMembers ?? []).map((member) => ({
-            id: member.id,
-            name: member.name,
-            allergens: member.allergens ?? [],
-            dietaryRegimes: member.dietaryRegimes ?? [],
-            healthConditions: member.healthConditions ?? [],
-          })),
-        ];
-
-        setHouseholdMembers(mappedMembers);
+        setUserProfile({
+          allergens: data.profile.allergens ?? [],
+          dietaryRegimes: data.profile.dietaryRegimes ?? [],
+          healthConditions: data.profile.healthConditions ?? [],
+        });
       } catch {
-        // Non-fatal: gracefully keep default household state when unauthenticated or offline
+        // Non-fatal: gracefully keep default profile state when unauthenticated or offline
       }
     }
 
     loadProfile();
     return () => controller.abort();
-  }, [initialHouseholdMembers]);
+  }, [initialProfile]);
 
   const handleInputChange = (val: string) => {
     setInput(val);
@@ -337,8 +260,7 @@ export default function Dashboard({ initialHouseholdMembers }: DashboardProps) {
         if (ctx) {
           ctx.drawImage(img, 0, 0, width, height);
           const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.85);
-          setPhotoPreview(compressedDataUrl);
-          setPhotoBase64(compressedDataUrl);
+          setPhotoData(compressedDataUrl, compressedDataUrl);
         }
       };
       img.src = e.target?.result as string;
@@ -362,85 +284,8 @@ export default function Dashboard({ initialHouseholdMembers }: DashboardProps) {
     }
   };
 
-  const handleBarcodeLookup = async (codeToLookup?: string) => {
-    const code = (codeToLookup || barcodeQuery).trim();
-    if (!code) return;
-
-    setBarcodeLoading(true);
-    setError("");
-    setBarcodeProduct(null);
-
-    try {
-      const res = await fetch(`/api/barcode?code=${encodeURIComponent(code)}`);
-      const data = (await res.json()) as BarcodeProduct;
-      setBarcodeProduct(data);
-
-      if (data.found && data.ingredientsText) {
-        setInput(data.ingredientsText);
-        if (data.productName) setProductName(data.productName);
-      }
-    } catch {
-      setError("Unable to lookup barcode. Please check your internet connection.");
-    } finally {
-      setBarcodeLoading(false);
-    }
-  };
-
-  const handleScan = async () => {
-    if (mode === "text" && !input.trim()) return;
-    if (mode === "photo" && !photoBase64 && !input.trim()) {
-      setError("Please select or capture a photo of the ingredients label first.");
-      return;
-    }
-    if (mode === "barcode" && !input.trim() && !photoBase64) {
-      setError("Please enter or look up a product barcode first.");
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-    setResult(null);
-    setExpandedIdx(null);
-
-    try {
-      const payload: Record<string, unknown> = {
-        inputType: mode === "photo" ? "photo" : "text",
-        productName: productName.trim() || undefined,
-      };
-
-      if (mode === "photo" && photoBase64) {
-        payload.image = photoBase64;
-        payload.mimeType = "image/jpeg";
-        payload.rawInput = input.trim() || undefined;
-      } else {
-        payload.rawInput = input.trim();
-      }
-
-      const res = await fetch("/api/scan", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || "Failed to scan ingredients");
-      }
-
-      setResult(await res.json());
-      setFilterCategory("all");
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "An unexpected error occurred.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const loadStarterSample = (sample: (typeof STARTER_SAMPLES)[number]) => {
-    setMode("text");
-    setProductName(sample.name);
-    setInput(sample.ingredients);
-    setError("");
+    seedStarterSample(sample);
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
       setTimeout(() => {
@@ -483,10 +328,8 @@ export default function Dashboard({ initialHouseholdMembers }: DashboardProps) {
     }
   };
 
-  const totalAllergensCount = useMemo(
-    () => householdMembers.reduce((sum, m) => sum + (m.allergens?.length ?? 0), 0),
-    [householdMembers]
-  );
+  const totalAllergensCount = userProfile.allergens.length;
+  const totalConditionsCount = userProfile.healthConditions.length;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -705,7 +548,7 @@ export default function Dashboard({ initialHouseholdMembers }: DashboardProps) {
                             </span>
                           </div>
                           <p className="text-sm font-medium text-zinc-200">
-                            Gemini 3.5 Flash will extract and analyze all visible ingredients and warnings.
+                            Gemini 3.8 Flash will extract and analyze all visible ingredients and warnings.
                           </p>
                           <div className="flex items-center justify-center sm:justify-start gap-2 pt-2">
                             <Button
@@ -721,10 +564,7 @@ export default function Dashboard({ initialHouseholdMembers }: DashboardProps) {
                               type="button"
                               variant="ghost"
                               size="sm"
-                              onClick={() => {
-                                setPhotoPreview(null);
-                                setPhotoBase64(null);
-                              }}
+                              onClick={() => setPhotoData(null, null)}
                               className="rounded-full text-red-400 hover:bg-red-500/10 text-xs gap-1"
                             >
                               <X size={14} />
@@ -900,18 +740,20 @@ export default function Dashboard({ initialHouseholdMembers }: DashboardProps) {
                   className="space-y-5"
                 >
                   {/* Allergen Safety Precedence & Biochemical Purity Header */}
+                  <div className="flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={resetScanResult}
+                      className="text-xs font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                    >
+                      Clear Result
+                    </button>
+                  </div>
+
                   <BentoScanHeader
                     purityScore={result.overallScore}
                     productName={productName.trim() || barcodeProduct?.productName || undefined}
                     allergenAlert={result.allergenAlert}
-                  />
-
-                  {/* Household Compatibility Status Bar */}
-                  <HouseholdStatusBar
-                    members={householdMembers}
-                    ingredients={result.ingredients}
-                    allergenAlert={result.allergenAlert}
-                    overallScore={result.overallScore}
                   />
 
                   {/* Analysis Summary Card */}
@@ -1274,7 +1116,7 @@ export default function Dashboard({ initialHouseholdMembers }: DashboardProps) {
                         <span>Decode Health Guru</span>
                       </div>
                       <span className="text-[11px] text-zinc-400">
-                        {householdMembers.length} {householdMembers.length === 1 ? "profile" : "profiles"} active
+                        {totalAllergensCount} {totalAllergensCount === 1 ? "allergen" : "allergens"} · {totalConditionsCount} {totalConditionsCount === 1 ? "condition" : "conditions"}
                       </span>
                     </div>
 

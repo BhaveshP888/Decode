@@ -76,11 +76,11 @@ describe('Profile Route Logic', () => {
   });
 
   describe('buildProfileUpsertData', () => {
-    it('creates correct UserProfile upsert payload including householdMembers relation', () => {
+    it('creates correct UserProfile upsert payload including custom healthConditions', () => {
       const normalized = {
         allergens: ['gluten', 'dairy'],
         dietaryRegimes: ['Vegetarian'],
-        healthConditions: ['Celiac'],
+        healthConditions: ['Celiac', 'PCOS'],
       };
 
       const payload = buildProfileUpsertData('user_123', normalized);
@@ -91,14 +91,13 @@ describe('Profile Route Logic', () => {
           userId: 'user_123',
           allergens: ['gluten', 'dairy'],
           dietaryRegimes: ['Vegetarian'],
-          healthConditions: ['Celiac'],
+          healthConditions: ['Celiac', 'PCOS'],
         },
         update: {
           allergens: ['gluten', 'dairy'],
           dietaryRegimes: ['Vegetarian'],
-          healthConditions: ['Celiac'],
+          healthConditions: ['Celiac', 'PCOS'],
         },
-        include: { householdMembers: true },
       });
     });
   });

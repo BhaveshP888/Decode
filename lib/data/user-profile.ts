@@ -2,32 +2,29 @@ import { revalidateTag, unstable_cache } from 'next/cache';
 import { prisma } from '@/lib/db';
 import { invalidateUserProfileCaches, profileCache } from '@/lib/cache';
 
-export interface CachedHouseholdMember {
-  id: string;
-  name: string;
-  allergens: string[];
-  dietaryRegimes: string[];
-  healthConditions: string[];
-}
-
 export interface CachedUserProfile {
   id: string;
   userId: string;
   allergens: string[];
   dietaryRegimes: string[];
   healthConditions: string[];
-  householdMembers: CachedHouseholdMember[];
 }
 
 async function fetchUserProfileFromDb(userId: string): Promise<CachedUserProfile | null> {
   return await prisma.userProfile.findUnique({
     where: { userId },
-    include: { householdMembers: true },
+    select: {
+      id: true,
+      userId: true,
+      allergens: true,
+      dietaryRegimes: true,
+      healthConditions: true,
+    },
   });
 }
 
 /**
- * Fetches a user's health & household profile using a layered L1 (in-memory TTL) +
+ * Fetches a user's health & allergen profile using a layered L1 (in-memory TTL) +
  * L2 (Next.js Data Cache) strategy to avoid redundant DB round-trips across SSR and API routes.
  */
 export async function getCachedUserProfile(userId: string): Promise<CachedUserProfile | null> {

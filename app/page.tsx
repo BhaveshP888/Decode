@@ -1,11 +1,10 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { getCachedUserProfile } from '@/lib/data/user-profile'
-import Dashboard from '@/components/dashboard'
-import type { HouseholdProfileMember } from '@/components/household-status-bar'
+import Dashboard, { type DashboardUserProfile } from '@/components/dashboard'
 
 /**
- * Root page: gate-keeps the dashboard behind auth and hydrates cached household profile
+ * Root page: gate-keeps the dashboard behind auth and hydrates cached user profile
  * on the server so initial render needs zero client-side profile round trips.
  */
 export default async function RootPage() {
@@ -18,31 +17,19 @@ export default async function RootPage() {
     redirect('/landing')
   }
 
-  let initialHouseholdMembers: HouseholdProfileMember[] | undefined
+  let initialProfile: DashboardUserProfile | undefined
   try {
     const profile = await getCachedUserProfile(user.id)
     if (profile) {
-      initialHouseholdMembers = [
-        {
-          id: 'self',
-          name: 'Self',
-          role: 'Self',
-          allergens: profile.allergens ?? [],
-          dietaryRegimes: profile.dietaryRegimes ?? [],
-          healthConditions: profile.healthConditions ?? [],
-        },
-        ...(profile.householdMembers ?? []).map((member) => ({
-          id: member.id,
-          name: member.name,
-          allergens: member.allergens ?? [],
-          dietaryRegimes: member.dietaryRegimes ?? [],
-          healthConditions: member.healthConditions ?? [],
-        })),
-      ]
+      initialProfile = {
+        allergens: profile.allergens ?? [],
+        dietaryRegimes: profile.dietaryRegimes ?? [],
+        healthConditions: profile.healthConditions ?? [],
+      }
     }
   } catch {
     // Non-fatal: client falls back gracefully if profile lookup fails
   }
 
-  return <Dashboard initialHouseholdMembers={initialHouseholdMembers} />
+  return <Dashboard initialProfile={initialProfile} />
 }

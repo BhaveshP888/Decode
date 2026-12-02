@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import {
-  ArrowLeft,
   ChatCircleDots,
   Check,
   ClockCounterClockwise,
@@ -23,6 +22,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 
+import Navbar from "@/components/navbar";
 import {
   GuruMessageList,
   MEDICAL_ADVISORY_DISCLAIMER,
@@ -374,14 +374,7 @@ export default function HealthGuruPage() {
         )}
       </div>
 
-      <div className="p-3 border-t border-white/[0.07] space-y-1.5">
-        <Link
-          href="/"
-          className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-zinc-400 hover:text-white hover:bg-[#1a1d22] transition-colors duration-150"
-        >
-          <ArrowLeft size={14} aria-hidden="true" />
-          <span>Back to Scanner</span>
-        </Link>
+      <div className="p-3 border-t border-white/[0.07]">
         <Link
           href="/profile"
           className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-zinc-400 hover:text-white hover:bg-[#1a1d22] transition-colors duration-150"
@@ -395,49 +388,29 @@ export default function HealthGuruPage() {
 
   return (
     <div className="h-[100dvh] bg-[#0b0c0e] text-zinc-100 font-sans selection:bg-emerald-500/20 flex flex-col overflow-hidden">
-      {/* Top Workspace Navigation */}
-      <header className="h-16 shrink-0 border-b border-white/[0.07] bg-[#0b0c0e]/90 backdrop-blur-xl px-4 sm:px-6 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen((prev) => !prev)}
-            aria-label="Toggle thread history"
-            className="lg:hidden w-9 h-9 rounded-xl border border-white/10 bg-[#131518] text-zinc-300 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
-          >
-            {sidebarOpen ? <X size={16} /> : <List size={16} />}
-          </button>
+      <Navbar />
 
-          <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-            <Sparkle size={16} weight="fill" className="text-emerald-400" aria-hidden="true" />
-          </div>
+      {/* Mobile Consultations Bar */}
+      <div className="lg:hidden shrink-0 border-b border-white/[0.06] bg-[#131518]/70 px-4 py-2 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setSidebarOpen((prev) => !prev)}
+          aria-label="Toggle thread history"
+          className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#0b0c0e]/70 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer transition-colors"
+        >
+          {sidebarOpen ? <X size={14} /> : <List size={14} />}
+          <span>Consultations ({sessions.length})</span>
+        </button>
 
-          <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-bold text-white tracking-tight truncate">
-              Decode Health Guru
-            </h1>
-            <p className="text-[11px] text-zinc-400 truncate hidden sm:block">
-              Evidence-grounded nutrition, ingredient toxicology &amp; pharmaceutical interaction advisor
-            </p>
-          </div>
-        </div>
-
-        <nav aria-label="Health Guru navigation" className="flex items-center gap-2 shrink-0">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#131518] hover:bg-[#1a1d22] px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:text-white transition-colors duration-150"
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Scanner</span>
-          </Link>
-          <Link
-            href="/profile"
-            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 hover:bg-emerald-500/20 px-3.5 py-1.5 text-xs font-medium text-emerald-300 transition-colors duration-150"
-          >
-            <SlidersHorizontal size={14} aria-hidden="true" />
-            <span>Profile</span>
-          </Link>
-        </nav>
-      </header>
+        <button
+          type="button"
+          onClick={handleNewConsultation}
+          className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 hover:bg-emerald-500/25 px-3 py-1 text-[11px] font-semibold text-emerald-300 transition-colors cursor-pointer"
+        >
+          <Plus size={12} weight="bold" />
+          <span>New Chat</span>
+        </button>
+      </div>
 
       {/* Main Split Workspace */}
       <div className="flex-1 flex min-h-0 relative">
@@ -472,9 +445,9 @@ export default function HealthGuruPage() {
                       <Sparkle size={13} weight="fill" aria-hidden="true" />
                       <span>Personal Toxicology &amp; Wellness Advisor</span>
                     </div>
-                    <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
                       Ask anything about what you consume.
-                    </h2>
+                    </h1>
                     <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
                       Health Guru cross-references EFSA &amp; FDA toxicology monographs, your saved
                       allergy profile, recent scan history, and biochemical food-drug interactions.
@@ -535,15 +508,18 @@ export default function HealthGuruPage() {
           {/* Persistent Bottom Composer */}
           <div className="shrink-0 border-t border-white/[0.07] bg-[#131518]/80 backdrop-blur-md px-4 sm:px-8 py-3.5">
             <div className="max-w-3xl mx-auto space-y-2">
-              <form onSubmit={handleSubmit} className="flex items-end gap-2.5">
+              <form
+                onSubmit={handleSubmit}
+                className="flex items-center gap-2 rounded-2xl border border-white/[0.08] bg-[#0b0c0e]/90 p-1.5 pl-4 focus-within:border-emerald-500/40 focus-within:ring-1 focus-within:ring-emerald-500/20 transition-colors"
+              >
                 <textarea
-                  rows={2}
+                  rows={1}
                   value={inputValue}
                   onChange={(event) => setInputValue(event.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder="Ask about food additives, allergens, cleaner swaps, or food-drug interactions..."
                   aria-label="Ask Decode Health Guru"
-                  className="flex-1 resize-none rounded-2xl border border-white/[0.08] bg-[#0b0c0e]/90 px-4 py-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500/40 focus:ring-1 focus:ring-emerald-500/20 transition-colors"
+                  className="flex-1 min-h-[40px] max-h-32 resize-none bg-transparent py-2 text-sm leading-5 text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
                 />
 
                 {isStreaming ? (
@@ -551,18 +527,18 @@ export default function HealthGuruPage() {
                     type="button"
                     onClick={() => stop()}
                     aria-label="Stop generating"
-                    className="h-12 w-12 rounded-2xl bg-[#1a1d22] hover:bg-zinc-800 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    className="h-10 w-10 rounded-xl bg-[#1a1d22] hover:bg-zinc-800 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                   >
-                    <Stop size={18} weight="fill" />
+                    <Stop size={17} weight="fill" />
                   </button>
                 ) : (
                   <button
                     type="submit"
                     disabled={!inputValue.trim()}
                     aria-label="Send message"
-                    className="h-12 w-12 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-[0_0_20px_-5px_rgba(16,185,129,0.45)]"
+                    className="h-10 w-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-[0_0_20px_-5px_rgba(16,185,129,0.45)]"
                   >
-                    <PaperPlaneRight size={19} weight="fill" />
+                    <PaperPlaneRight size={18} weight="fill" />
                   </button>
                 )}
               </form>

@@ -3,11 +3,6 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { BentoScanHeader } from "@/components/bento-scan-header";
-import {
-  HouseholdStatusBar,
-  evaluateHouseholdMembers,
-  type HouseholdProfileMember,
-} from "@/components/household-status-bar";
 
 describe("BentoScanHeader Visual Precedence", () => {
   it("renders allergen danger banner and demotes purity score when conflict exists", () => {
@@ -89,71 +84,5 @@ describe("BentoScanHeader Visual Precedence", () => {
     expect(redHtml).not.toContain("ALLERGEN CONFLICT");
     expect(redHtml).toContain("2.5");
     expect(redHtml).toContain("red");
-  });
-});
-
-describe("HouseholdStatusBar & Member Compatibility", () => {
-  const sampleMembers: HouseholdProfileMember[] = [
-    {
-      id: "self",
-      name: "Self",
-      role: "Self",
-      allergens: ["peanuts"],
-      dietaryRegimes: [],
-      healthConditions: [],
-    },
-    {
-      id: "partner",
-      name: "Partner",
-      role: "Partner",
-      allergens: [],
-      dietaryRegimes: ["vegan"],
-      healthConditions: [],
-    },
-    {
-      id: "child",
-      name: "Child",
-      role: "Child",
-      allergens: ["tree_nuts"],
-      dietaryRegimes: [],
-      healthConditions: [],
-    },
-  ];
-
-  const sampleIngredients = [
-    { name: "Roasted Almonds", normalisedName: "almond", riskLevel: "low" as const },
-    { name: "Organic Honey", normalisedName: "honey", riskLevel: "low" as const },
-  ];
-
-  it("classifies household members into safe, caution, and danger statuses", () => {
-    const evaluations = evaluateHouseholdMembers(sampleMembers, sampleIngredients, {
-      hasConflict: false,
-      conflictingAllergens: [],
-    });
-
-    expect(evaluations).toHaveLength(3);
-    expect(evaluations[0].status).toBe("safe");
-    expect(evaluations[1].status).toBe("caution");
-    expect(evaluations[1].dietaryWarnings.length).toBeGreaterThan(0);
-    expect(evaluations[2].status).toBe("danger");
-    expect(evaluations[2].conflictingAllergens).toContain("Roasted Almonds");
-  });
-
-  it("renders interactive avatar chips for each household member", () => {
-    const html = renderToStaticMarkup(
-      React.createElement(HouseholdStatusBar, {
-        members: sampleMembers,
-        ingredients: sampleIngredients,
-        allergenAlert: { hasConflict: false, conflictingAllergens: [] },
-        overallScore: 8.8,
-      })
-    );
-
-    expect(html).toContain("Self");
-    expect(html).toContain("Partner");
-    expect(html).toContain("Child");
-    expect(html).toContain("Safe");
-    expect(html).toContain("Caution");
-    expect(html).toContain("Conflict");
   });
 });

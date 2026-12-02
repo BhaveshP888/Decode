@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
   UserProfileSchema,
-  HouseholdMemberSchema,
   CleanerSwapResultSchema,
   EducationalInteractionSchema,
   HealthGuruIntentSchema,
@@ -27,18 +26,6 @@ describe('Validation Schemas', () => {
       dietaryRegimes: [],
       healthConditions: [],
     });
-  });
-
-  it('validates household member schema', () => {
-    const member = {
-      name: 'Emma',
-      allergens: ['dairy'],
-      dietaryRegimes: ['gluten_free'],
-      healthConditions: [],
-    };
-    expect(HouseholdMemberSchema.parse(member)).toEqual(member);
-
-    expect(() => HouseholdMemberSchema.parse({ name: '' })).toThrow();
   });
 
   it('validates a cleaner swap result', () => {

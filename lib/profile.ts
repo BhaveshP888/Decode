@@ -56,7 +56,7 @@ export function buildUserUpsertData(userId: string, email?: string | null) {
 }
 
 /**
- * Constructs the upsert payload for UserProfile, including householdMembers relation.
+ * Constructs the upsert payload for UserProfile.
  */
 export function buildProfileUpsertData(userId: string, normalized: NormalizedProfileData) {
   return {
@@ -72,6 +72,5 @@ export function buildProfileUpsertData(userId: string, normalized: NormalizedPro
       dietaryRegimes: normalized.dietaryRegimes,
       healthConditions: normalized.healthConditions,
     },
-    include: { householdMembers: true },
   };
 }

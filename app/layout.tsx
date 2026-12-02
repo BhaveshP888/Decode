@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google'
+import { ScanProvider } from '@/components/scan-provider'
 import './globals.css'
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -27,7 +28,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} dark`}>
       <body className="font-sans antialiased bg-[#0b0c0e] text-zinc-100 selection:bg-emerald-500/20 selection:text-emerald-300 min-h-screen">
-        {children}
+        <ScanProvider>{children}</ScanProvider>
       </body>
     </html>
   )

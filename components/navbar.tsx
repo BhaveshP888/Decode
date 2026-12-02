@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";
+import { useScan } from "@/components/scan-provider";
 import { createClient } from "@/lib/supabase/client";
 import {
   ChartLineUp,
@@ -18,6 +19,7 @@ import {
 export default function Navbar() {
   const router = useRouter();
   const pathname = usePathname();
+  const { loading: isScanning, hasUnseenResult } = useScan();
 
   const handleSignOut = async () => {
     const supabase = createClient();
@@ -53,6 +55,18 @@ export default function Navbar() {
         <Link href="/" prefetch={true} className={navLinkClass("/")} aria-label="Home">
           <House size={15} weight={isActive("/") ? "bold" : "regular"} />
           <span className="hidden md:inline">Home</span>
+          {isScanning && pathname !== "/" && (
+            <span
+              title="Scan running in background"
+              className="w-2 h-2 rounded-full border border-emerald-400 border-t-transparent animate-spin"
+            />
+          )}
+          {!isScanning && hasUnseenResult && pathname !== "/" && (
+            <span
+              title="Scan complete"
+              className="w-2 h-2 rounded-full bg-emerald-400"
+            />
+          )}
         </Link>
 
         <Link href="/guru" prefetch={true} className={navLinkClass("/guru")} aria-label="Health Guru">

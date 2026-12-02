@@ -57,13 +57,6 @@ export const UserProfileSchema = z.object({
   healthConditions: z.array(z.string()).default([]),
 });
 
-export const HouseholdMemberSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  allergens: z.array(z.string()).default([]),
-  dietaryRegimes: z.array(z.string()).default([]),
-  healthConditions: z.array(z.string()).default([]),
-});
-
 export const CleanerSwapResultSchema = z.object({
   id: z.string(),
   productName: z.string(),
@@ -137,7 +130,6 @@ export type ToxicologyCitation = z.infer<typeof ToxicologyCitationSchema>;
 export type IngredientAnalysis = z.infer<typeof IngredientAnalysisSchema>;
 export type ScanResult = z.infer<typeof ScanResultSchema>;
 export type UserProfile = z.infer<typeof UserProfileSchema>;
-export type HouseholdMember = z.infer<typeof HouseholdMemberSchema>;
 export type CleanerSwapResult = z.infer<typeof CleanerSwapResultSchema>;
 export type EducationalInteraction = z.infer<typeof EducationalInteractionSchema>;
 export type HealthGuruIntent = z.infer<typeof HealthGuruIntentSchema>;

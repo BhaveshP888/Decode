@@ -645,9 +645,12 @@ export function GuruChatDrawer({
 
         {/* Composer */}
         <footer className="border-t border-white/10 bg-zinc-900/40 p-4 space-y-2.5">
-          <form onSubmit={handleSubmit} className="flex items-end gap-2">
+          <form
+            onSubmit={handleSubmit}
+            className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 pl-3.5 focus-within:border-emerald-500/40 focus-within:ring-1 focus-within:ring-emerald-500/20 transition-colors"
+          >
             <textarea
-              rows={2}
+              rows={1}
               value={inputValue}
               onChange={(event) => setInputValue(event.target.value)}
               onKeyDown={handleTextareaKeyDown}
@@ -657,7 +660,7 @@ export function GuruChatDrawer({
                   : "Ask about ingredients, allergens, or food-drug interactions..."
               }
               aria-label="Message Health Guru"
-              className="flex-1 resize-none rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-xs sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500/40 focus:ring-1 focus:ring-emerald-500/20"
+              className="flex-1 min-h-[38px] max-h-28 resize-none bg-transparent py-2 text-xs sm:text-sm leading-5 text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
             />
 
             {isStreaming ? (
@@ -665,16 +668,16 @@ export function GuruChatDrawer({
                 type="button"
                 onClick={() => stop()}
                 aria-label="Stop response"
-                className="h-10 w-10 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-white/10 text-zinc-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                className="h-9 w-9 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-white/10 text-zinc-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               >
-                <Stop size={16} weight="fill" />
+                <Stop size={15} weight="fill" />
               </button>
             ) : (
               <button
                 type="submit"
                 disabled={!inputValue.trim()}
                 aria-label="Send message"
-                className="h-10 w-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-[0_0_16px_-4px_rgba(16,185,129,0.5)]"
+                className="h-9 w-9 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-[0_0_16px_-4px_rgba(16,185,129,0.5)]"
               >
                 <PaperPlaneRight size={17} weight="fill" />
               </button>
