@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
-import { generateObject } from "ai";
-import { FAST_THINKING_PROVIDER_OPTIONS, chatModel } from "@/lib/ai";
+import {
+  generateStructuredWithFallback,
+  isQuotaOrRateLimitError,
+  isRetryableModelAvailabilityError,
+  isTimeoutError,
+} from "@/lib/ai";
 import { prisma } from "@/lib/db";
 import { createClient } from "@/lib/supabase/server";
 import { WeeklyPlanSchema } from "@/lib/schemas";
@@ -76,11 +80,10 @@ Provide:
 - simpleSwaps: list of avoid / replaceWith practical swaps
 - message: concise encouraging weekly summary`;
 
-    const { object: rawData } = await generateObject({
-      model: chatModel,
+    const { output: rawData } = await generateStructuredWithFallback({
       schema: WeeklyPlanSchema,
       prompt,
-      providerOptions: FAST_THINKING_PROVIDER_OPTIONS,
+      maxOutputTokens: 4500,
     });
 
     const validation = WeeklyPlanSchema.safeParse(rawData);
@@ -98,15 +101,17 @@ Provide:
   } catch (error: unknown) {
     console.error("Error generating weekly plan:", error);
 
-    const isQuota =
-      (error as { status?: number; statusCode?: number })?.status === 429 ||
-      (error as { status?: number; statusCode?: number })?.statusCode === 429 ||
-      (error instanceof Error && error.message.toLowerCase().includes("quota"));
-
-    if (isQuota) {
+    if (isQuotaOrRateLimitError(error)) {
       return NextResponse.json(
         { error: "AI quota exceeded. Please wait a moment and try again." },
         { status: 429 }
+      );
+    }
+
+    if (isRetryableModelAvailabilityError(error) || isTimeoutError(error)) {
+      return NextResponse.json(
+        { error: "AI planning models are temporarily overloaded or timed out. Please retry in a few seconds." },
+        { status: 503 }
       );
     }
 

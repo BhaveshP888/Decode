@@ -273,7 +273,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
     img.onload = () => {
       try {
         const canvas = document.createElement("canvas");
-        const maxDim = 1200;
+        const maxDim = 1024;
         let { width, height } = img;
 
         if (width > maxDim || height > maxDim) {
@@ -291,7 +291,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
         const ctx = canvas.getContext("2d");
         if (ctx) {
           ctx.drawImage(img, 0, 0, width, height);
-          const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.85);
+          const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.8);
           setPhotoData(compressedDataUrl, compressedDataUrl);
         }
       } finally {
@@ -594,7 +594,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                             </span>
                           </div>
                           <p className="text-sm font-medium text-zinc-200">
-                            Gemini 3.8 Flash will extract and analyze all visible ingredients and warnings.
+                            AI vision will extract and analyze visible ingredients, additives, and warnings.
                           </p>
                           <div className="flex items-center justify-center sm:justify-start gap-2 pt-2">
                             <Button

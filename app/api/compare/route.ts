@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { generateObject } from 'ai'
-import { FAST_THINKING_PROVIDER_OPTIONS, chatModel } from '@/lib/ai'
+import {
+  generateStructuredWithFallback,
+  isQuotaOrRateLimitError,
+  isRetryableModelAvailabilityError,
+  isTimeoutError,
+} from '@/lib/ai'
 import { prisma } from '@/lib/db'
 import { createClient } from '@/lib/supabase/server'
 import { Prisma } from '@prisma/client'
@@ -159,11 +163,10 @@ Provide:
 - comparisonPoints: category matrix (e.g. 'Preservatives & Gums', 'Sweetener Profile', 'Artificial Colorants', 'Processing & Clean Label') with findings aligned to each product
 - bottomLineRecommendation: clear practical advice for the consumer`
 
-    const { object: rawComparison } = await generateObject({
-      model: chatModel,
+    const { output: rawComparison } = await generateStructuredWithFallback({
       schema: ComparisonResultSchema,
       prompt,
-      providerOptions: FAST_THINKING_PROVIDER_OPTIONS,
+      maxOutputTokens: 5000,
     })
 
     const validation = ComparisonResultSchema.safeParse(rawComparison)
@@ -205,15 +208,17 @@ Provide:
       await prisma.comparison.delete({ where: { id: reservedId } }).catch(() => {})
     }
 
-    const isQuota =
-      (error as { status?: number; statusCode?: number })?.status === 429 ||
-      (error as { status?: number; statusCode?: number })?.statusCode === 429 ||
-      (error instanceof Error && error.message.toLowerCase().includes('quota'))
-
-    if (isQuota) {
+    if (isQuotaOrRateLimitError(error)) {
       return NextResponse.json(
         { error: 'AI quota exceeded. Please wait a moment and try again.' },
         { status: 429 },
+      )
+    }
+
+    if (isRetryableModelAvailabilityError(error) || isTimeoutError(error)) {
+      return NextResponse.json(
+        { error: 'AI comparison models are temporarily overloaded or timed out. Please retry in a few seconds.' },
+        { status: 503 },
       )
     }
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
