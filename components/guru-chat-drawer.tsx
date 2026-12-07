@@ -7,8 +7,10 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import {
   ArrowsClockwise,
   ArrowSquareOut,
+  Atom,
   ChatCircleDots,
   CheckCircle,
+  CircleNotch,
   ClockCounterClockwise,
   Flask,
   PaperPlaneRight,
@@ -301,6 +303,70 @@ export function EducationalInteractionCard({
   );
 }
 
+type GuruStreamingPhase = "Thinking" | "Analyzing" | "Synthesizing";
+
+function deriveGuruStreamingPhase(messages: UIMessage[]): GuruStreamingPhase {
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+  if (!lastAssistant) return "Thinking";
+
+  const badges = extractToolBadgesFromMessage(lastAssistant);
+  const hasRunningTool = badges.some((badge) => badge.status === "running");
+  if (hasRunningTool) return "Analyzing";
+
+  const text = extractTextFromMessage(lastAssistant);
+  if (text.trim().length > 0 || badges.length > 0) return "Synthesizing";
+
+  return "Thinking";
+}
+
+function GuruThinkingIndicator({ phase }: { phase: GuruStreamingPhase }) {
+  const [elapsedMs, setElapsedMs] = useState(0);
+
+  useEffect(() => {
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setElapsedMs(Date.now() - startedAt);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const formattedTime = `${(elapsedMs / 1000).toFixed(1)}s`;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="pl-9 flex items-center"
+    >
+      <div className="inline-flex items-center gap-2.5 rounded-full border border-emerald-500/25 bg-zinc-900/85 px-3 py-1.5 shadow-[0_0_20px_-8px_rgba(16,185,129,0.4)] backdrop-blur-sm">
+        <span className="relative flex h-5 w-5 items-center justify-center shrink-0" aria-hidden="true">
+          <span className="absolute inset-0 rounded-full bg-emerald-400/20 animate-ping [animation-duration:1.8s]" />
+          <CircleNotch
+            size={20}
+            weight="bold"
+            className="text-emerald-400/75 animate-spin [animation-duration:1.4s]"
+          />
+          <Atom
+            size={11}
+            weight="duotone"
+            className="absolute text-emerald-300 animate-pulse"
+          />
+        </span>
+
+        <span className="text-xs font-medium tracking-wide text-zinc-200">
+          {phase}
+        </span>
+
+        <span className="h-3 w-px bg-white/10" aria-hidden="true" />
+
+        <span className="font-mono text-[11px] font-medium tabular-nums text-emerald-400/90">
+          {formattedTime}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export interface GuruMessageListProps {
   messages: UIMessage[];
   isStreaming?: boolean;
@@ -308,6 +374,8 @@ export interface GuruMessageListProps {
 }
 
 export function GuruMessageList({ messages, isStreaming = false, className }: GuruMessageListProps) {
+  const streamingPhase = isStreaming ? deriveGuruStreamingPhase(messages) : "Thinking";
+
   return (
     <div className={cn("space-y-4", className)}>
       {messages.map((message) => {
@@ -353,16 +421,7 @@ export function GuruMessageList({ messages, isStreaming = false, className }: Gu
         );
       })}
 
-      {isStreaming && (
-        <div className="flex items-center gap-2 pl-9 text-xs text-zinc-400">
-          <span className="flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:-0.2s]" />
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:-0.1s]" />
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce" />
-          </span>
-          <span>Health Guru is synthesizing evidence...</span>
-        </div>
-      )}
+      {isStreaming && <GuruThinkingIndicator phase={streamingPhase} />}
     </div>
   );
 }
@@ -598,8 +657,8 @@ export function GuruChatDrawer({
                   </h3>
                 </div>
                 <p className="text-xs text-[#9ca39b] leading-relaxed">
-                  Ask about additive toxicology (EFSA/FDA monographs), personal allergen conflicts,
-                  cleaner swaps, or educational food-drug interactions.
+                  Ask about food additives (EFSA/FDA safety info), personal allergy risks,
+                  cleaner swaps, or food-drug interactions.
                 </p>
               </div>
 
@@ -657,10 +716,10 @@ export function GuruChatDrawer({
               placeholder={
                 productContext
                   ? `Ask about ${productLabel} ingredients, swaps, or interactions...`
-                  : "Ask about ingredients, allergens, or food-drug interactions..."
+                  : "Ask about ingredients, allergens, or drug interactions..."
               }
               aria-label="Message Health Guru"
-              className="flex-1 min-h-[38px] max-h-28 resize-none bg-transparent py-2 text-xs sm:text-sm leading-5 text-[#f4f1ea] placeholder:text-[#6b736b] focus:outline-none"
+              className="flex-1 min-h-[38px] max-h-28 [field-sizing:content] resize-none overflow-y-auto no-scrollbar bg-transparent py-2 text-xs sm:text-sm leading-5 text-[#f4f1ea] placeholder:text-[#6b736b] placeholder:truncate focus:outline-none focus-visible:outline-none"
             />
 
             {isStreaming ? (

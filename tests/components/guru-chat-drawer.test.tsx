@@ -107,7 +107,8 @@ describe("GuruMessageList & Tool Execution Badges", () => {
     expect(html).toContain("Checking allergy profile...");
     expect(html).toContain("Scanning cleaner swaps...");
     expect(html).toContain("Reviewing scan history...");
-    expect(html).toContain("Health Guru is synthesizing evidence...");
+    expect(html).toContain("Analyzing");
+    expect(html).toContain("0.0s");
   });
 
   it("renders completed tool badges and wraps pharmaceutical responses in EducationalInteractionCard", () => {
@@ -233,5 +234,62 @@ describe("Health Guru AI SDK v7 UIMessage Protocol Compatibility", () => {
     expect(streamBody).toContain('"type":"text-delta"');
     expect(streamBody).toContain("Domain refusal test");
     expect(streamBody).toContain("[DONE]");
+  });
+});
+
+describe("GuruMessageList Streaming Indicator", () => {
+  it("renders phase label and elapsed timer during streaming states", () => {
+    const thinkingHtml = renderToStaticMarkup(
+      React.createElement(GuruMessageList, {
+        isStreaming: true,
+        messages: [
+          {
+            id: "u-1",
+            role: "user",
+            parts: [{ type: "text", text: "Analyze Maggi" }],
+          } as UIMessage,
+        ],
+      })
+    );
+    expect(thinkingHtml).toContain('role="status"');
+    expect(thinkingHtml).toContain("Thinking");
+    expect(thinkingHtml).toContain("0.0s");
+
+    const analyzingHtml = renderToStaticMarkup(
+      React.createElement(GuruMessageList, {
+        isStreaming: true,
+        messages: [
+          {
+            id: "a-1",
+            role: "assistant",
+            parts: [
+              {
+                type: "tool-findCleanSwaps",
+                toolCallId: "tc-1",
+                state: "input-available",
+                input: { category: "noodles" },
+              } as unknown as UIMessage["parts"][number],
+            ],
+          } as UIMessage,
+        ],
+      })
+    );
+    expect(analyzingHtml).toContain("Analyzing");
+    expect(analyzingHtml).toContain("0.0s");
+
+    const synthesizingHtml = renderToStaticMarkup(
+      React.createElement(GuruMessageList, {
+        isStreaming: true,
+        messages: [
+          {
+            id: "a-2",
+            role: "assistant",
+            parts: [{ type: "text", text: "Maggi contains palm oil." }],
+          } as UIMessage,
+        ],
+      })
+    );
+    expect(synthesizingHtml).toContain("Synthesizing");
+    expect(synthesizingHtml).toContain("0.0s");
   });
 });

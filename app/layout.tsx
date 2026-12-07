@@ -24,9 +24,9 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'Decode — Biochemical Label Intelligence',
+  title: 'Decode — Smart Ingredient & Label Scanner',
   description:
-    'Clinical-grade ingredient toxicology, allergen conflict detection, and apothecary wellness clarity for packaged foods and medicines.',
+    'Plain-English ingredient safety checks, allergy alerts, and cleaner swaps for packaged foods and medicines.',
 }
 
 export default function RootLayout({

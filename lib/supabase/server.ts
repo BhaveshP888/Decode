@@ -1,11 +1,29 @@
 import { cache } from 'react'
 import { createServerClient } from '@supabase/ssr'
+import type { User } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
+
+const DEV_LOCAL_USER: User = {
+  id: '00000000-0000-0000-0000-000000000001',
+  app_metadata: { provider: 'dev', providers: ['dev'] },
+  user_metadata: { full_name: 'Local Dev User' },
+  aud: 'authenticated',
+  created_at: '2026-01-01T00:00:00.000Z',
+  email: 'dev@localhost',
+}
+
+export function isDevAuthBypassEnabled(): boolean {
+  return (
+    process.env.NODE_ENV === 'development' &&
+    process.env.DEV_BYPASS_AUTH === 'true' &&
+    !process.env.VERCEL
+  )
+}
 
 export async function createClient() {
   const cookieStore = await cookies()
 
-  return createServerClient(
+  const client = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
@@ -27,6 +45,22 @@ export async function createClient() {
       },
     }
   )
+
+  if (isDevAuthBypassEnabled()) {
+    const originalGetUser = client.auth.getUser.bind(client.auth)
+    client.auth.getUser = async (jwt?: string) => {
+      const result = await originalGetUser(jwt)
+      if (!result.data.user) {
+        return {
+          data: { user: DEV_LOCAL_USER },
+          error: null,
+        }
+      }
+      return result
+    }
+  }
+
+  return client
 }
 
 /**

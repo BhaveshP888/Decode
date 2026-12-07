@@ -65,13 +65,13 @@ export default function WeeklyPlanPage() {
           <div className="space-y-2">
             <span className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-emerald-400 flex items-center gap-1.5">
               <CalendarCheck size={13} weight="bold" aria-hidden="true" />
-              <span>Counter-Additive Protocol</span>
+              <span>7-Day Reset Plan</span>
             </span>
             <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.25rem] tracking-tight text-[#f4f1ea] leading-[1.02]">
-              Weekly <span className="italic text-emerald-400">Counter-Plan.</span>
+              Weekly <span className="italic text-emerald-400">Reset Plan.</span>
             </h1>
             <p className="text-[#9ca39b] text-sm sm:text-base max-w-2xl leading-relaxed">
-              Synthesized from your recurring additive exposures: practical food counters, protective nutrients, and direct pantry replacements.
+              Built from the additives you&apos;ve seen most: simple whole-food pairings, helpful nutrients, and cleaner pantry swaps.
             </p>
           </div>
 
@@ -83,7 +83,7 @@ export default function WeeklyPlanPage() {
                 className="h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#080a09] font-semibold px-5 text-xs sm:text-sm gap-2 shadow-[0_0_24px_-6px_rgba(52,211,153,0.4)] cursor-pointer"
               >
                 <Sparkle size={15} weight="fill" aria-hidden="true" />
-                <span>{plan ? "Refresh Counter-Plan" : "Generate My Plan"}</span>
+                <span>{plan ? "Refresh Plan" : "Generate My Plan"}</span>
               </Button>
             </div>
           )}
@@ -94,10 +94,10 @@ export default function WeeklyPlanPage() {
             <CircleNotch size={42} className="animate-spin" aria-hidden="true" />
             <div className="text-center space-y-1">
               <p className="text-sm font-medium text-[#f4f1ea]">
-                Analyzing cumulative additive exposures…
+                Reviewing your recent additive history…
               </p>
               <p className="font-mono text-[11px] uppercase tracking-wider text-[#6b736b]">
-                Querying top 20 exposure records &amp; mitigating nutrients
+                Checking top 20 additives &amp; helpful nutrients
               </p>
             </div>
           </div>
@@ -129,10 +129,10 @@ export default function WeeklyPlanPage() {
             </div>
             <div className="space-y-1.5 max-w-md mx-auto">
               <h2 className="font-serif text-2xl text-[#f4f1ea]">
-                Ready to build this week&apos;s <span className="italic text-emerald-400">counter-protocol</span>
+                Ready to build this week&apos;s <span className="italic text-emerald-400">reset plan</span>
               </h2>
               <p className="text-xs sm:text-sm text-[#9ca39b] leading-relaxed">
-                Decode evaluates your top recurring additives from past scans and recommends whole foods, counter-nutrients, and cleaner replacements.
+                Decode looks at the additives showing up most in your past scans and suggests whole foods, helpful nutrients, and cleaner swaps.
               </p>
             </div>
           </div>

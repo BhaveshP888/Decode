@@ -57,9 +57,9 @@ const QUICK_PROMPT_GROUPS: QuickPromptGroup[] = [
     accent: "text-emerald-400 border-emerald-500/20 bg-emerald-500/10",
     icon: "nutrition",
     prompts: [
-      "What do EFSA and FDA monographs say about Sodium Benzoate (E211)?",
-      "Review my recent 30-day scan history and highlight recurring additives.",
-      "Find cleaner cereal swaps without synthetic dyes or BHT.",
+      "What do EFSA and FDA safety reviews say about Sodium Benzoate (E211)?",
+      "Review my recent 30-day scan history and highlight repeated additives.",
+      "Find cleaner cereal swaps without artificial dyes or BHT.",
     ],
   },
   {
@@ -78,7 +78,7 @@ const QUICK_PROMPT_GROUPS: QuickPromptGroup[] = [
     prompts: [
       "How does grapefruit juice interact with statin medications like atorvastatin?",
       "Explain how vitamin K-rich leafy greens interact with warfarin therapy.",
-      "What inactive pill excipients should lactose-intolerant patients watch for?",
+      "What inactive pill ingredients should lactose-intolerant people watch out for?",
     ],
   },
 ];
@@ -497,8 +497,8 @@ export default function HealthGuruPage() {
                       Ask anything about what you <span className="italic text-emerald-400">consume.</span>
                     </h1>
                     <p className="text-xs sm:text-sm text-[#9ca39b] leading-relaxed">
-                      Health Guru cross-references EFSA &amp; FDA toxicology monographs, your saved
-                      allergy profile, recent scan history, and biochemical food-drug interactions.
+                      Health Guru checks EFSA &amp; FDA safety reviews, your saved
+                      allergy profile, recent scans, and food-drug interactions.
                     </p>
                   </div>
 
@@ -565,9 +565,9 @@ export default function HealthGuruPage() {
                   value={inputValue}
                   onChange={(event) => setInputValue(event.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="Ask about food additives, allergens, cleaner swaps, or food-drug interactions..."
+                  placeholder="Ask about additives, allergens, swaps, or drug interactions..."
                   aria-label="Ask Decode Health Guru"
-                  className="flex-1 min-h-[40px] max-h-32 resize-none bg-transparent py-2 text-sm leading-5 text-[#f4f1ea] placeholder:text-[#6b736b] focus:outline-none"
+                  className="flex-1 min-h-[40px] max-h-32 [field-sizing:content] resize-none overflow-y-auto no-scrollbar bg-transparent py-2 text-sm leading-5 text-[#f4f1ea] placeholder:text-[#6b736b] placeholder:truncate focus:outline-none focus-visible:outline-none"
                 />
 
                 {isStreaming ? (

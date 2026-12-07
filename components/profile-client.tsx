@@ -240,7 +240,7 @@ export default function ProfileClient({ initialProfile }: ProfileClientProps) {
               Health <span className="italic text-emerald-400">Profile.</span>
             </h1>
             <p className="text-[#9ca39b] text-sm sm:text-base max-w-2xl leading-relaxed">
-              Configure your allergens, dietary regimes, and health conditions. Every decoded label and Health Guru consultation automatically evaluates these guards.
+              Set your allergens, diet preferences, and health conditions. Every scan and Health Guru chat checks against them automatically.
             </p>
           </div>
 
@@ -312,7 +312,7 @@ export default function ProfileClient({ initialProfile }: ProfileClientProps) {
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold text-[#f4f1ea] flex items-center gap-2">
                     <ShieldWarning size={18} weight="fill" className="text-rose-400" aria-hidden="true" />
-                    <span>Allergens (Strict Conflict Precedence)</span>
+                    <span>Allergens (Always Flagged First)</span>
                   </h2>
                   <p className="text-xs text-[#9ca39b]">
                     Matching ingredients trigger a full-width high-contrast safety alert on every scan.
@@ -403,7 +403,7 @@ export default function ProfileClient({ initialProfile }: ProfileClientProps) {
                 <div className="space-y-1">
                   <h2 className="text-base font-semibold text-[#f4f1ea] flex items-center gap-2">
                     <Leaf size={18} weight="fill" className="text-emerald-400" aria-hidden="true" />
-                    <span>Dietary Regimes</span>
+                    <span>Diet Preferences</span>
                   </h2>
                   <p className="text-xs text-[#9ca39b]">
                     Tailor ingredient flags and cleaner swap recommendations to your eating pattern.

@@ -146,20 +146,36 @@ export async function executeScanHistory(userId: string, limitDays: number = 30)
 
 export async function executeToxicologySearch(query: string) {
   const normalizedKey = `tox:${query.trim().toLowerCase()}`;
-  return await toxicologyCache.getOrCompute(normalizedKey, async () => {
-    const embedding = await generateTextEmbedding(query);
-    return await searchToxicologyVector({ queryEmbedding: embedding, limit: 2 });
-  });
+  try {
+    return await toxicologyCache.getOrCompute(normalizedKey, async () => {
+      const embedding = await generateTextEmbedding(query);
+      return await searchToxicologyVector({ queryEmbedding: embedding, limit: 2 });
+    });
+  } catch (error: unknown) {
+    console.warn(
+      'Toxicology vector search failed; continuing without citations:',
+      error instanceof Error ? error.message : String(error)
+    );
+    return [];
+  }
 }
 
 export async function executeCleanSwapsSearch(userId: string, category: string) {
-  const profile = await getCachedUserProfile(userId);
-  const userAllergens = profile?.allergens || [];
-  const normalizedKey = `swaps:${userId}:${category.trim().toLowerCase()}`;
-  return await cleanSwapsCache.getOrCompute(normalizedKey, async () => {
-    const embedding = await generateTextEmbedding(category);
-    return await findCleanerSwaps({ targetEmbedding: embedding, category, userAllergens, limit: 3 });
-  });
+  try {
+    const profile = await getCachedUserProfile(userId);
+    const userAllergens = profile?.allergens || [];
+    const normalizedKey = `swaps:${userId}:${category.trim().toLowerCase()}`;
+    return await cleanSwapsCache.getOrCompute(normalizedKey, async () => {
+      const embedding = await generateTextEmbedding(category);
+      return await findCleanerSwaps({ targetEmbedding: embedding, category, userAllergens, limit: 3 });
+    });
+  } catch (error: unknown) {
+    console.warn(
+      'Cleaner swaps vector search failed; continuing without swap results:',
+      error instanceof Error ? error.message : String(error)
+    );
+    return [];
+  }
 }
 
 export async function executePersonalCompatibility(userId: string, ingredients: string[]) {

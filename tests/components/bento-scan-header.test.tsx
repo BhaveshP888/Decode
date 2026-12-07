@@ -17,12 +17,12 @@ describe("BentoScanHeader Visual Precedence", () => {
     expect(html).toContain("ALLERGEN CONFLICT");
     expect(html).toContain("Almond");
     expect(html).toContain("Organic Almond Butter");
-    expect(html).toContain("Biochemical Purity: 9.5 (Unsafe for User Profile)");
+    expect(html).toContain("Safety Score: 9.5 (Unsafe for Your Profile)");
     expect(html).toContain('role="alert"');
 
     // Danger banner must precede the demoted purity score pill in DOM order
     const alertIndex = html.indexOf("ALLERGEN CONFLICT");
-    const demotedIndex = html.indexOf("Biochemical Purity: 9.5 (Unsafe for User Profile)");
+    const demotedIndex = html.indexOf("Safety Score: 9.5 (Unsafe for Your Profile)");
     expect(alertIndex).toBeGreaterThan(-1);
     expect(demotedIndex).toBeGreaterThan(alertIndex);
   });
@@ -42,7 +42,7 @@ describe("BentoScanHeader Visual Precedence", () => {
     expect(html).toContain("ALLERGEN CONFLICT");
     expect(html).toContain("Peanuts");
     expect(html).toContain("Whey Protein");
-    expect(html).toContain("Biochemical Purity: 8.2 (Unsafe for User Profile)");
+    expect(html).toContain("Safety Score: 8.2 (Unsafe for Your Profile)");
   });
 
   it("renders prominent green purity score presentation when hasConflict is false", () => {

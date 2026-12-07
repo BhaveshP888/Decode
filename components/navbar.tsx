@@ -54,7 +54,7 @@ export default function Navbar() {
             Decode
           </span>
           <span className="hidden lg:inline font-mono text-[9px] uppercase tracking-[0.18em] text-[#6b736b]">
-            Assay Lab
+            Label Scanner
           </span>
         </div>
       </Link>

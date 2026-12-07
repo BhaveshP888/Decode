@@ -247,13 +247,13 @@ export default function CompareClient({
               <div className="space-y-2 max-w-2xl">
                 <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-400">
                   <Scales size={13} weight="bold" aria-hidden="true" />
-                  <span>Decode Versus // Comparative Assay</span>
+                  <span>Decode Compare // Side-by-Side</span>
                 </div>
                 <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.25rem] tracking-tight text-[#f4f1ea] leading-[1.02]">
-                  Side-by-side <span className="italic text-emerald-400">Assay.</span>
+                  Side-by-side <span className="italic text-emerald-400">Compare.</span>
                 </h1>
                 <p className="text-[#9ca39b] text-sm sm:text-base leading-relaxed">
-                  Compare 2 to 4 packaged products simultaneously across additive burden, artificial dyes, and label cleanliness.
+                  Compare 2 to 4 packaged products side by side on additives, artificial dyes, and overall ingredient safety.
                 </p>
               </div>
 
@@ -313,7 +313,7 @@ export default function CompareClient({
                           {idx + 1}
                         </span>
                         <span className="font-mono text-[11px] font-semibold text-[#9ca39b] uppercase tracking-[0.14em]">
-                          Specimen #{idx + 1}
+                          Product #{idx + 1}
                         </span>
                       </div>
 
@@ -322,7 +322,7 @@ export default function CompareClient({
                           type="button"
                           variant="ghost"
                           size="sm"
-                          aria-label={`Remove specimen ${idx + 1}`}
+                          aria-label={`Remove product ${idx + 1}`}
                           onClick={() => removeSlot(idx)}
                           className="h-8 w-8 p-0 text-[#6b736b] hover:text-rose-400 hover:bg-rose-500/10 rounded-lg cursor-pointer"
                         >
@@ -381,7 +381,7 @@ export default function CompareClient({
                       className="rounded-xl h-10 px-4 bg-[#101311] border-[#f4f1ea]/[0.1] hover:bg-[#161b18] text-[#f4f1ea] text-xs gap-1.5 cursor-pointer"
                     >
                       <Plus size={14} weight="bold" aria-hidden="true" />
-                      <span>Add Another Specimen ({products.length}/4)</span>
+                      <span>Add Another Product ({products.length}/4)</span>
                     </Button>
                   )}
                 </div>
@@ -395,12 +395,12 @@ export default function CompareClient({
                   {loading ? (
                     <>
                       <span className="w-4 h-4 border-2 border-[#080a09]/30 border-t-[#080a09] rounded-full animate-spin" />
-                      <span>Evaluating Chemical Profiles…</span>
+                      <span>Evaluating Ingredients…</span>
                     </>
                   ) : (
                     <>
                       <Sparkle size={16} weight="bold" aria-hidden="true" />
-                      <span>Compare Specimens</span>
+                      <span>Compare Products</span>
                     </>
                   )}
                 </Button>

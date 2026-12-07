@@ -76,7 +76,7 @@ export function IngredientCitationCard({ citation }: { citation: IngredientCitat
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[10px] font-semibold text-sky-400 uppercase tracking-wider flex items-center gap-1.5">
           <BookOpenText size={13} aria-hidden="true" />
-          <span>Regulatory Monograph</span>
+          <span>Official Safety Source</span>
         </span>
         <Badge className="bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] tracking-wider uppercase font-semibold">
           {citation.regulatoryBody}
@@ -90,7 +90,7 @@ export function IngredientCitationCard({ citation }: { citation: IngredientCitat
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 text-[11px] font-medium text-sky-400 hover:text-sky-300 underline underline-offset-2 transition-colors"
         >
-          <span>View official monograph</span>
+          <span>View official source</span>
           <ArrowSquareOut size={13} aria-hidden="true" />
         </a>
       )}
@@ -372,13 +372,13 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
           <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#f4f1ea]/[0.08] pb-6">
             <div className="space-y-2">
               <span className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-emerald-400 block">
-                Specimen Decoder // Food &amp; Pharma
+                Label Scanner // Food &amp; Medicine
               </span>
               <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.25rem] tracking-tight text-[#f4f1ea] leading-[1.02]">
                 Know what you <span className="italic text-emerald-400">consume.</span>
               </h1>
               <p className="text-[#9ca39b] text-sm sm:text-base max-w-xl leading-relaxed">
-                Analyze packaged labels via text, camera photo, or barcode to expose synthetic additives, allergen conflicts, and regulatory toxicology context.
+                Scan any label by text, photo, or barcode to spot artificial additives, allergen risks, and official safety notes in plain English.
               </p>
             </div>
 
@@ -808,7 +808,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                     <div className="space-y-2">
                       <h4 className="font-mono text-[10px] font-semibold text-[#9ca39b] uppercase tracking-[0.16em] flex items-center gap-1.5">
                         <ChartLineUp size={14} className="text-emerald-400" aria-hidden="true" />
-                        <span>Assay Summary</span>
+                        <span>Scan Summary</span>
                       </h4>
                       <p className="text-[#f4f1ea]/90 text-sm leading-relaxed">{result.summary}</p>
                     </div>
@@ -846,7 +846,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                       <div className="flex items-center gap-2">
                         <ShieldCheck size={16} className="text-emerald-400" aria-hidden="true" />
                         <h3 className="font-semibold text-[#f4f1ea] text-sm">
-                          Detailed Ingredient Monograph
+                          Ingredient Breakdown
                         </h3>
                         <span className="text-xs text-[#6b736b] font-mono tabular-nums">
                           ({result.ingredients?.length ?? 0})
@@ -1124,7 +1124,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <Scan size={16} className="text-emerald-400" aria-hidden="true" />
-                        <h3 className="text-sm font-semibold text-[#f4f1ea]">Try a Quick Assay</h3>
+                        <h3 className="text-sm font-semibold text-[#f4f1ea]">Try a Quick Scan</h3>
                       </div>
                       <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#6b736b]">
                         1-Click Fill

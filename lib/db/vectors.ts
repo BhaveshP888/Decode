@@ -7,6 +7,8 @@ export async function generateTextEmbedding(text: string): Promise<number[]> {
     model: embeddingModel,
     value: text.replace(/\n/g, ' ').trim(),
     dimensions: EMBEDDING_DIMENSIONS,
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(6_000),
   });
   return embedding;
 }

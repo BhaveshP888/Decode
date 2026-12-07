@@ -32,13 +32,13 @@ describe("IngredientCitationCard & Regulatory Citation URL Safety", () => {
       })
     );
 
-    expect(html).toContain("Regulatory Monograph");
+    expect(html).toContain("Official Safety Source");
     expect(html).toContain("EFSA");
     expect(html).toContain("Acceptable Daily Intake (ADI) of 5 mg/kg body weight per day.");
     expect(html).toContain('href="https://www.efsa.europa.eu/en/efsajournal/pub/4433"');
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
-    expect(html).toContain("View official monograph");
+    expect(html).toContain("View official source");
   });
 
   it("renders regulatoryBody and summary without anchor tag when citationUrl uses unsafe protocol", () => {

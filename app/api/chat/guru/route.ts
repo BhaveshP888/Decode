@@ -11,10 +11,12 @@ import { z } from 'zod';
 import {
   CHAT_MODEL_ID,
   FALLBACK_CHAT_MODEL_ID,
+  TERTIARY_CHAT_MODEL_ID,
   chatModel,
   fallbackChatModel,
   formatChatStreamError,
-  isRetryableModelAvailabilityError,
+  shouldFallbackToNextModel,
+  tertiaryChatModel,
 } from '@/lib/ai';
 import { prisma } from '@/lib/db';
 import { sessionsCache } from '@/lib/cache';
@@ -43,7 +45,34 @@ import {
 
 export const maxDuration = 60;
 
-const PRIMARY_FIRST_CHUNK_TIMEOUT_MS = 10_000;
+const GURU_STREAM_CANDIDATES: Array<{
+  modelId: string;
+  model: typeof chatModel;
+  thinkingLevel: 'minimal' | 'low';
+  maxRetries: number;
+  firstTokenTimeoutMs?: number;
+}> = [
+  {
+    modelId: CHAT_MODEL_ID,
+    model: chatModel,
+    thinkingLevel: 'low',
+    maxRetries: 0,
+    firstTokenTimeoutMs: 8_000,
+  },
+  {
+    modelId: FALLBACK_CHAT_MODEL_ID,
+    model: fallbackChatModel,
+    thinkingLevel: 'minimal',
+    maxRetries: 0,
+    firstTokenTimeoutMs: 8_000,
+  },
+  {
+    modelId: TERTIARY_CHAT_MODEL_ID,
+    model: tertiaryChatModel,
+    thinkingLevel: 'low',
+    maxRetries: 1,
+  },
+];
 
 export async function GET(req: NextRequest) {
   try {
@@ -340,102 +369,123 @@ export async function POST(req: NextRequest) {
     const stream = createUIMessageStream({
       onError: formatChatStreamError,
       execute: async ({ writer }) => {
-        let primaryError: unknown = null;
-        let hasEmittedContent = false;
         let sentStart = false;
-        let primaryTimedOut = false;
 
-        const primaryAbort = new AbortController();
-        const startupTimer = setTimeout(() => {
-          if (!hasEmittedContent) {
-            primaryTimedOut = true;
-            primaryAbort.abort();
-          }
-        }, PRIMARY_FIRST_CHUNK_TIMEOUT_MS);
+        for (let index = 0; index < GURU_STREAM_CANDIDATES.length; index += 1) {
+          const candidate = GURU_STREAM_CANDIDATES[index];
+          const nextCandidate = GURU_STREAM_CANDIDATES[index + 1];
+          const isLastCandidate = !nextCandidate;
 
-        const triggerFallback = () => {
-          console.warn(
-            `Primary model ${CHAT_MODEL_ID} ${primaryTimedOut ? 'timed out waiting for first token' : 'unavailable'}; falling back to ${FALLBACK_CHAT_MODEL_ID}.`
-          );
-          const fallbackResult = runGuruStream(fallbackChatModel, {
-            maxRetries: 2,
-            thinkingLevel: 'minimal',
-          });
-          writer.merge(
-            toUIMessageStream({
-              stream: fallbackResult.stream,
-              tools: guruTools,
-              sendStart: !sentStart,
-              onError: formatChatStreamError,
-            })
-          );
-        };
-
-        const primaryResult = runGuruStream(chatModel, {
-          maxRetries: 0,
-          thinkingLevel: 'low',
-          abortSignal: primaryAbort.signal,
-        });
-        const primaryUIStream = toUIMessageStream({
-          stream: primaryResult.stream,
-          tools: guruTools,
-          onError: (err) => {
-            primaryError = err;
-            return formatChatStreamError(err);
-          },
-        });
-
-        const reader = primaryUIStream.getReader();
-        try {
-          while (true) {
-            const { value, done } = await reader.read();
-            if (done) {
-              if (!hasEmittedContent && primaryTimedOut) {
-                triggerFallback();
-              }
-              break;
-            }
-
-            if (
-              (value.type === 'error' || value.type === 'abort') &&
-              !hasEmittedContent &&
-              (primaryTimedOut || isRetryableModelAvailabilityError(primaryError))
-            ) {
-              clearTimeout(startupTimer);
-              triggerFallback();
-              return;
-            }
-
-            if (value.type === 'start') {
-              sentStart = true;
-            } else if (
-              value.type === 'text-delta' ||
-              value.type === 'tool-input-start' ||
-              value.type === 'tool-input-available'
-            ) {
-              hasEmittedContent = true;
-              clearTimeout(startupTimer);
-            } else if (value.type === 'finish' && !hasEmittedContent && primaryTimedOut) {
-              clearTimeout(startupTimer);
-              triggerFallback();
-              return;
-            }
-
-            writer.write(value);
-          }
-        } catch (readError: unknown) {
-          clearTimeout(startupTimer);
-          if (
-            !hasEmittedContent &&
-            (primaryTimedOut || isRetryableModelAvailabilityError(readError))
-          ) {
-            triggerFallback();
+          if (isLastCandidate) {
+            const terminalResult = runGuruStream(candidate.model, {
+              maxRetries: candidate.maxRetries,
+              thinkingLevel: candidate.thinkingLevel,
+            });
+            writer.merge(
+              toUIMessageStream({
+                stream: terminalResult.stream,
+                tools: guruTools,
+                sendStart: !sentStart,
+                onError: formatChatStreamError,
+              })
+            );
             return;
           }
-          throw readError;
-        } finally {
-          clearTimeout(startupTimer);
-          reader.releaseLock();
+
+          let candidateError: unknown = null;
+          let hasEmittedContent = false;
+          let candidateTimedOut = false;
+          let shouldFallback = false;
+
+          const candidateAbort = new AbortController();
+          const startupTimer = candidate.firstTokenTimeoutMs
+            ? setTimeout(() => {
+                if (!hasEmittedContent) {
+                  candidateTimedOut = true;
+                  candidateAbort.abort();
+                }
+              }, candidate.firstTokenTimeoutMs)
+            : undefined;
+
+          const candidateResult = runGuruStream(candidate.model, {
+            maxRetries: candidate.maxRetries,
+            thinkingLevel: candidate.thinkingLevel,
+            abortSignal: candidateAbort.signal,
+          });
+          const candidateUIStream = toUIMessageStream({
+            stream: candidateResult.stream,
+            tools: guruTools,
+            onError: (err) => {
+              candidateError = err;
+              return formatChatStreamError(err);
+            },
+          });
+
+          const reader = candidateUIStream.getReader();
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) {
+                if (!hasEmittedContent && candidateTimedOut) {
+                  shouldFallback = true;
+                }
+                break;
+              }
+
+              if (
+                (value.type === 'error' || value.type === 'abort') &&
+                !hasEmittedContent &&
+                (candidateTimedOut || shouldFallbackToNextModel(candidateError))
+              ) {
+                shouldFallback = true;
+                break;
+              }
+
+              if (value.type === 'start') {
+                if (sentStart) {
+                  continue;
+                }
+                sentStart = true;
+              } else if (
+                value.type === 'text-delta' ||
+                value.type === 'tool-input-start' ||
+                value.type === 'tool-input-available'
+              ) {
+                hasEmittedContent = true;
+                if (startupTimer) clearTimeout(startupTimer);
+              } else if (value.type === 'finish' && !hasEmittedContent && candidateTimedOut) {
+                shouldFallback = true;
+                break;
+              }
+
+              writer.write(value);
+            }
+          } catch (readError: unknown) {
+            if (
+              !hasEmittedContent &&
+              (candidateTimedOut || shouldFallbackToNextModel(readError))
+            ) {
+              candidateError = readError;
+              shouldFallback = true;
+            } else {
+              throw readError;
+            }
+          } finally {
+            if (startupTimer) clearTimeout(startupTimer);
+            if (shouldFallback) {
+              await reader.cancel().catch(() => {});
+            }
+            reader.releaseLock();
+          }
+
+          if (shouldFallback) {
+            console.warn(
+              `Guru model ${candidate.modelId} ${candidateTimedOut ? 'timed out waiting for first token' : 'unavailable'}; falling back to ${nextCandidate.modelId}.`
+            );
+            continue;
+          }
+
+          return;
         }
       },
     });

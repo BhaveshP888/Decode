@@ -101,13 +101,13 @@ export default async function HistoryPage() {
         <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#f4f1ea]/[0.08] pb-6">
           <div className="space-y-2">
             <span className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-emerald-400 block">
-              Cumulative Additive Ledger // Drift Analytics
+              Exposure Overview // Scan History
             </span>
             <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.25rem] tracking-tight text-[#f4f1ea] leading-[1.02]">
-              Exposure <span className="italic text-emerald-400">Profile.</span>
+              Exposure <span className="italic text-emerald-400">Summary.</span>
             </h1>
             <p className="text-[#9ca39b] text-sm sm:text-base max-w-xl leading-relaxed">
-              Track cumulative additive patterns across every decoded label and inspect historical biochemical reports.
+              See which additives show up most in your scans and review your past label reports.
             </p>
           </div>
 

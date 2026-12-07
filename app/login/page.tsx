@@ -76,13 +76,13 @@ export default function LoginPage() {
 
           <div className="space-y-1.5">
             <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-emerald-400 block">
-              Decode Assay Lab // Sign In
+              Decode // Sign In
             </span>
             <CardTitle className="font-serif text-4xl font-normal tracking-tight text-[#f4f1ea]">
-              Enter the <span className="italic text-emerald-400">Specimen Lab.</span>
+              Open your <span className="italic text-emerald-400">Label Scanner.</span>
             </CardTitle>
             <CardDescription className="text-sm text-[#9ca39b]">
-              Sync your allergen guards, scan archive, and toxicology consultations.
+              Sync your allergy alerts, scan history, and Health Guru chats.
             </CardDescription>
           </div>
         </CardHeader>

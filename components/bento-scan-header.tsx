@@ -118,7 +118,7 @@ export function BentoScanHeader({
         <div className="px-5 py-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#101311]">
           <div className="min-w-0">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-red-300/85 block">
-              Flagged Specimen
+              Allergen Alert
             </span>
             <h2 className="font-serif text-2xl sm:text-3xl tracking-tight text-[#f4f1ea] truncate">
               {displayProductName}
@@ -129,7 +129,7 @@ export function BentoScanHeader({
             data-testid="demoted-purity-pill"
             className="inline-flex items-center self-start sm:self-center rounded-lg border border-red-500/25 bg-[#080a09] px-3.5 py-1.5 font-mono text-xs font-medium text-[#9ca39b]"
           >
-            {`Biochemical Purity: ${purityScore} (Unsafe for User Profile)`}
+            {`Safety Score: ${purityScore} (Unsafe for Your Profile)`}
           </div>
         </div>
       </section>
@@ -179,7 +179,7 @@ export function BentoScanHeader({
           >
             <div className="flex flex-col">
               <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] opacity-85">
-                Biochemical Purity
+                Safety Score
               </span>
               <span className={cn("text-xs font-semibold mt-0.5", tier.accentText)}>
                 {tier.label}

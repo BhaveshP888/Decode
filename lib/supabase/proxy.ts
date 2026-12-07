@@ -10,6 +10,9 @@ export async function updateSession(request: NextRequest) {
 
   // 1. Fast-path: Never run auth network calls on public pages, landing, auth routes, or static files
   if (
+    (process.env.NODE_ENV === 'development' &&
+      process.env.DEV_BYPASS_AUTH === 'true' &&
+      !process.env.VERCEL) ||
     pathname.startsWith('/landing') ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/auth') ||

@@ -649,7 +649,7 @@ export default function HistoryClient({
               <div className="flex items-center gap-2">
                 <Flame size={17} className="text-amber-400" weight="fill" aria-hidden="true" />
                 <h2 className="font-semibold text-[#f4f1ea] text-sm sm:text-base">
-                  Chronic Additive Ledger
+                  Repeated Additives
                 </h2>
               </div>
               <span className="text-xs text-[#6b736b] font-mono tabular-nums">
@@ -816,7 +816,7 @@ export default function HistoryClient({
               <div className="flex items-center gap-2">
                 <CalendarBlank size={17} className="text-emerald-400" aria-hidden="true" />
                 <h2 className="font-semibold text-[#f4f1ea] text-sm sm:text-base">
-                  Scanned Products Archive
+                  Past Scans
                 </h2>
               </div>
               <span className="text-xs text-[#6b736b] font-mono tabular-nums">
@@ -999,7 +999,7 @@ export default function HistoryClient({
                           <div className="space-y-2">
                             <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-widest flex items-center gap-2">
                               <ChartLineUp size={14} className="text-emerald-400" />
-                              <span>Biochemical Summary</span>
+                              <span>Overall Summary</span>
                             </h4>
                             <p className="text-zinc-200 text-sm leading-relaxed">
                               {selectedReport.summary}

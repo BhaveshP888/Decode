@@ -1,9 +1,9 @@
 import { experimental_decide as decide, generateText, Output } from 'ai';
 import {
   DECISION_GUARDRAIL_MODEL_ID,
-  fallbackChatModel,
   guardrailModel,
   hasAiGatewayAuth,
+  tertiaryChatModel,
 } from '@/lib/ai';
 import { HealthGuruIntentSchema, type HealthGuruIntent } from '@/lib/schemas';
 
@@ -90,9 +90,17 @@ async function classifyWithDecisionModel(input: string): Promise<HealthGuruInten
   return evaluateDecisionProbability(result.answers.inHealthScope.probability);
 }
 
+let gatewayDecisionDisabled = false;
+
+function isAiGatewayBillingOrAuthError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return /credit card|ai-gateway|payment|billing|402|401|403/i.test(message);
+}
+
 async function classifyWithGeminiModel(
   model: typeof guardrailModel,
-  input: string
+  input: string,
+  thinkingLevel: 'minimal' | 'low' = 'minimal'
 ): Promise<HealthGuruIntent> {
   const { output } = await generateText({
     model,
@@ -100,12 +108,12 @@ async function classifyWithGeminiModel(
     instructions: GUARDRAIL_CLASSIFIER_INSTRUCTION,
     prompt: input,
     maxOutputTokens: 80,
-    maxRetries: 1,
-    abortSignal: AbortSignal.timeout(8_000),
+    maxRetries: 0,
+    abortSignal: AbortSignal.timeout(6_000),
     providerOptions: {
       google: {
         thinkingConfig: {
-          thinkingLevel: 'minimal',
+          thinkingLevel,
         },
       },
     },
@@ -114,11 +122,14 @@ async function classifyWithGeminiModel(
 }
 
 async function defaultLlmClassifier(input: string): Promise<HealthGuruIntent> {
-  // Primary: Baseten Mammoth-1 decision model via Vercel AI Gateway (auto-authenticated on Vercel via VERCEL_OIDC_TOKEN or AI_GATEWAY_API_KEY)
-  if (hasAiGatewayAuth()) {
+  // Primary: Baseten Mammoth-1 decision model via Vercel AI Gateway (disabled for this instance on billing/auth errors)
+  if (hasAiGatewayAuth() && !gatewayDecisionDisabled) {
     try {
       return await classifyWithDecisionModel(input);
     } catch (decisionError: unknown) {
+      if (isAiGatewayBillingOrAuthError(decisionError)) {
+        gatewayDecisionDisabled = true;
+      }
       console.warn(
         `Decision model ${DECISION_GUARDRAIL_MODEL_ID} failed; falling back to Gemini classifier:`,
         decisionError instanceof Error ? decisionError.message : String(decisionError)
@@ -126,15 +137,15 @@ async function defaultLlmClassifier(input: string): Promise<HealthGuruIntent> {
     }
   }
 
-  // Fallback 1 -> 2: Gemini Flash-Lite structured classifiers
+  // Fallback 1 -> 2: Gemini Flash-Lite -> Gemini 3 Flash Preview (distinct model family)
   try {
-    return await classifyWithGeminiModel(guardrailModel, input);
+    return await classifyWithGeminiModel(guardrailModel, input, 'minimal');
   } catch (primaryError: unknown) {
     console.warn(
-      'Primary Gemini guardrail classifier failed; retrying with fallback model:',
+      'Primary Gemini guardrail classifier failed; retrying with tertiary model:',
       primaryError instanceof Error ? primaryError.message : String(primaryError)
     );
-    return await classifyWithGeminiModel(fallbackChatModel, input);
+    return await classifyWithGeminiModel(tertiaryChatModel, input, 'low');
   }
 }
 
