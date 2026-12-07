@@ -22,21 +22,22 @@ export async function GET() {
     }
 
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000)
-    const usedToday = await prisma.comparison.count({
-      where: {
-        userId: user.id,
-        createdAt: { gte: oneDayAgo },
-      },
-    })
-
-    const recentComparisons = await prisma.comparison.findMany({
-      where: {
-        userId: user.id,
-        NOT: { verdict: 'Processing comparison...' },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 10,
-    })
+    const [usedToday, recentComparisons] = await Promise.all([
+      prisma.comparison.count({
+        where: {
+          userId: user.id,
+          createdAt: { gte: oneDayAgo },
+        },
+      }),
+      prisma.comparison.findMany({
+        where: {
+          userId: user.id,
+          NOT: { verdict: 'Processing comparison...' },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+    ])
 
     return NextResponse.json({
       usedToday,
@@ -105,7 +106,7 @@ export async function POST(req: NextRequest) {
         return null
       }
 
-      return await tx.comparison.create({
+      const created = await tx.comparison.create({
         data: {
           userId: user.id,
           productNames: products.map(p => p.name.trim()),
@@ -114,6 +115,8 @@ export async function POST(req: NextRequest) {
           reportJson: {},
         },
       })
+
+      return { id: created.id, countAfterReservation: count + 1 }
     })
 
     if (!reservation) {
@@ -185,17 +188,10 @@ Provide:
         winnerIndex: comparisonResult.winnerIndex ?? 0,
         reportJson: comparisonResult as unknown as Prisma.InputJsonValue,
       },
+      select: { id: true },
     })
 
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000)
-    const currentDayCount = await prisma.comparison.count({
-      where: {
-        userId: user.id,
-        createdAt: { gte: oneDayAgo },
-      },
-    })
-
-    const newRemaining = Math.max(0, MAX_DAILY_COMPARISONS - currentDayCount)
+    const newRemaining = Math.max(0, MAX_DAILY_COMPARISONS - reservation.countAfterReservation)
 
     return NextResponse.json({
       ...comparisonResult,

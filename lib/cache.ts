@@ -5,11 +5,12 @@ interface CacheEntry<T> {
 }
 
 /**
- * Bounded LRU + TTL in-memory cache for avoiding redundant database and external API calls
- * on hot paths while bounding heap usage cleanly.
+ * Bounded O(1) LRU + TTL in-memory cache with in-flight request coalescing
+ * to avoid redundant database and external API calls on hot paths.
  */
 export class TtlCache<T> {
   private readonly store = new Map<string, CacheEntry<T>>();
+  private readonly inflight = new Map<string, Promise<T>>();
   private readonly maxEntries: number;
   private readonly defaultTtlMs: number;
 
@@ -25,12 +26,17 @@ export class TtlCache<T> {
       this.store.delete(key);
       return undefined;
     }
+    // Promote to most-recently-used position in Map insertion order in O(1)
     entry.lastAccessed = now;
+    this.store.delete(key);
+    this.store.set(key, entry);
     return entry.value;
   }
 
   set(key: string, value: T, ttlMs: number = this.defaultTtlMs, now: number = Date.now()): void {
-    if (!this.store.has(key) && this.store.size >= this.maxEntries) {
+    if (this.store.has(key)) {
+      this.store.delete(key);
+    } else if (this.store.size >= this.maxEntries) {
       this.evictOldest();
     }
     this.store.set(key, {
@@ -42,6 +48,7 @@ export class TtlCache<T> {
 
   delete(key: string): void {
     this.store.delete(key);
+    this.inflight.delete(key);
   }
 
   deleteByPrefix(prefix: string): void {
@@ -50,10 +57,16 @@ export class TtlCache<T> {
         this.store.delete(key);
       }
     }
+    for (const key of this.inflight.keys()) {
+      if (key.startsWith(prefix)) {
+        this.inflight.delete(key);
+      }
+    }
   }
 
   clear(): void {
     this.store.clear();
+    this.inflight.clear();
   }
 
   get size(): number {
@@ -69,20 +82,27 @@ export class TtlCache<T> {
     if (cached !== undefined) {
       return cached;
     }
-    const fresh = await loader();
-    this.set(key, fresh, ttlMs);
-    return fresh;
+
+    const pending = this.inflight.get(key);
+    if (pending) {
+      return await pending;
+    }
+
+    const promise = loader()
+      .then((fresh) => {
+        this.set(key, fresh, ttlMs);
+        return fresh;
+      })
+      .finally(() => {
+        this.inflight.delete(key);
+      });
+
+    this.inflight.set(key, promise);
+    return await promise;
   }
 
   private evictOldest(): void {
-    let oldestKey: string | undefined;
-    let oldestTime = Infinity;
-    for (const [k, v] of this.store.entries()) {
-      if (v.lastAccessed < oldestTime) {
-        oldestTime = v.lastAccessed;
-        oldestKey = k;
-      }
-    }
+    const oldestKey = this.store.keys().next().value;
     if (oldestKey !== undefined) {
       this.store.delete(oldestKey);
     }
@@ -108,5 +128,5 @@ export function invalidateUserProfileCaches(userId: string): void {
 }
 
 export function invalidateUserSessionCaches(userId: string): void {
-  sessionsCache.delete(`sessions:${userId}`);
+  sessionsCache.deleteByPrefix(`sessions:${userId}`);
 }

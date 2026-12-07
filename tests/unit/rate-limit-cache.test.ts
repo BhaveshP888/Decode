@@ -80,4 +80,35 @@ describe('TtlCache', () => {
     expect(cache.get('swaps:user1:snacks')).toBeUndefined()
     expect(cache.get('swaps:user2:cereal')).toBe(3)
   })
+
+  it('evicts least-recently-used entry in O(1) order and coalesces concurrent getOrCompute calls', async () => {
+    const cache = new TtlCache<string>(60_000, 2)
+    cache.set('a', '1', 60_000, 1_000)
+    cache.set('b', '2', 60_000, 1_001)
+
+    // Promote 'a' to most-recently-used so 'b' becomes the eviction target
+    expect(cache.get('a', 1_002)).toBe('1')
+    cache.set('c', '3', 60_000, 1_003)
+
+    expect(cache.get('a', 1_004)).toBe('1')
+    expect(cache.get('b', 1_004)).toBeUndefined()
+    expect(cache.get('c', 1_004)).toBe('3')
+
+    let loaderCalls = 0
+    const [r1, r2] = await Promise.all([
+      cache.getOrCompute('concurrent-key', async () => {
+        loaderCalls += 1
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return 'shared-value'
+      }),
+      cache.getOrCompute('concurrent-key', async () => {
+        loaderCalls += 1
+        return 'duplicate-value'
+      }),
+    ])
+
+    expect(r1).toBe('shared-value')
+    expect(r2).toBe('shared-value')
+    expect(loaderCalls).toBe(1)
+  })
 })

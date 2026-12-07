@@ -122,6 +122,12 @@ interface ScanContextValue {
   resetScanResult: () => void;
 }
 
+interface ScanStatusValue {
+  loading: boolean;
+  hasUnseenResult: boolean;
+}
+
+const ScanStatusContext = createContext<ScanStatusValue | null>(null);
 const ScanContext = createContext<ScanContextValue | null>(null);
 
 /**
@@ -311,7 +317,27 @@ export function ScanProvider({ children }: { children: ReactNode }) {
     ]
   );
 
-  return <ScanContext.Provider value={value}>{children}</ScanContext.Provider>;
+  const statusValue = useMemo<ScanStatusValue>(
+    () => ({
+      loading,
+      hasUnseenResult,
+    }),
+    [loading, hasUnseenResult]
+  );
+
+  return (
+    <ScanStatusContext.Provider value={statusValue}>
+      <ScanContext.Provider value={value}>{children}</ScanContext.Provider>
+    </ScanStatusContext.Provider>
+  );
+}
+
+export function useScanStatus(): ScanStatusValue {
+  const ctx = useContext(ScanStatusContext);
+  if (!ctx) {
+    throw new Error("useScanStatus must be used inside a ScanProvider");
+  }
+  return ctx;
 }
 
 export function useScan(): ScanContextValue {

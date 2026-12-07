@@ -11,7 +11,12 @@ const globalForPrisma = globalThis as unknown as {
  * We use the official @prisma/adapter-pg which wraps the `pg` pool.
  */
 function createPrismaClient(): PrismaClient {
-  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! })
+  const adapter = new PrismaPg({
+    connectionString: process.env.DATABASE_URL!,
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+  })
   return new PrismaClient({ adapter })
 }
 

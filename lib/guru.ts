@@ -216,19 +216,24 @@ export function buildChatSessionTitle(message: string, maxLength: number = 60): 
   return `${normalized.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`;
 }
 
+export interface EnsureChatSessionOptions {
+  preverifiedSessionId?: string;
+}
+
 export async function ensureChatSessionAndSaveUserTurn(
   userId: string,
   userEmail: string | null | undefined,
   existingSessionId: string | undefined,
   userMessage: string,
-  db: ChatPersistenceClient = prisma
+  db: ChatPersistenceClient = prisma,
+  options: EnsureChatSessionOptions = {}
 ): Promise<string | undefined> {
   const trimmedMessage = userMessage.trim();
   try {
-    let resolvedSessionId: string | undefined;
+    let resolvedSessionId: string | undefined = options.preverifiedSessionId;
 
     // Check existing session ownership first to skip redundant user upsert on follow-up turns
-    if (existingSessionId && existingSessionId.trim().length > 0) {
+    if (!resolvedSessionId && existingSessionId && existingSessionId.trim().length > 0) {
       const existing = await db.chatSession.findFirst({
         where: { id: existingSessionId.trim(), userId },
         select: { id: true },
@@ -248,21 +253,32 @@ export async function ensureChatSessionAndSaveUserTurn(
         select: { id: true },
       });
       resolvedSessionId = created.id;
+
+      if (trimmedMessage.length > 0) {
+        await db.chatMessage.create({
+          data: {
+            sessionId: resolvedSessionId,
+            role: 'user',
+            content: trimmedMessage,
+          },
+        });
+      }
     } else {
-      await db.chatSession.update({
+      const updatePromise = db.chatSession.update({
         where: { id: resolvedSessionId },
         data: { updatedAt: new Date() },
       });
-    }
-
-    if (trimmedMessage.length > 0) {
-      await db.chatMessage.create({
-        data: {
-          sessionId: resolvedSessionId,
-          role: 'user',
-          content: trimmedMessage,
-        },
-      });
+      const messagePromise =
+        trimmedMessage.length > 0
+          ? db.chatMessage.create({
+              data: {
+                sessionId: resolvedSessionId,
+                role: 'user',
+                content: trimmedMessage,
+              },
+            })
+          : Promise.resolve();
+      await Promise.all([updatePromise, messagePromise]);
     }
 
     invalidateUserSessionCaches(userId);

@@ -40,7 +40,8 @@ interface StoredChatSession {
   title: string;
   createdAt: string;
   updatedAt: string;
-  messages: StoredChatMessage[];
+  messageCount?: number;
+  messages?: StoredChatMessage[];
 }
 
 interface QuickPromptGroup {
@@ -99,6 +100,7 @@ function formatSessionDate(isoDate: string): string {
 export default function HealthGuruPage() {
   const [sessions, setSessions] = useState<StoredChatSession[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [loadingSessionId, setLoadingSessionId] = useState<string | null>(null);
   const [activeSessionId, setActiveSessionId] = useState<string | undefined>(undefined);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -106,6 +108,8 @@ export default function HealthGuruPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [inputValue, setInputValue] = useState("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const sessionMessagesCacheRef = useRef<Map<string, UIMessage[]>>(new Map());
+  const activeSessionIdRef = useRef<string | undefined>(undefined);
 
   const transport = useMemo(() => {
     const fetchWithSession: typeof fetch = Object.assign(
@@ -128,7 +132,7 @@ export default function HealthGuruPage() {
 
   const refreshSessions = async () => {
     try {
-      const res = await fetch("/api/chat/guru");
+      const res = await fetch("/api/chat/guru?mode=summary");
       if (!res.ok) return;
       const data = (await res.json()) as { sessions?: StoredChatSession[] };
       if (Array.isArray(data.sessions)) {
@@ -149,11 +153,18 @@ export default function HealthGuruPage() {
   const isStreaming = status === "submitted" || status === "streaming";
 
   useEffect(() => {
+    activeSessionIdRef.current = activeSessionId;
+    if (!isStreaming && activeSessionId && messages.length > 0) {
+      sessionMessagesCacheRef.current.set(activeSessionId, messages);
+    }
+  }, [activeSessionId, isStreaming, messages]);
+
+  useEffect(() => {
     const controller = new AbortController();
 
     async function loadSessions() {
       try {
-        const res = await fetch("/api/chat/guru", { signal: controller.signal });
+        const res = await fetch("/api/chat/guru?mode=summary", { signal: controller.signal });
         if (!res.ok) return;
         const data = (await res.json()) as { sessions?: StoredChatSession[] };
         if (Array.isArray(data.sessions)) {
@@ -176,13 +187,42 @@ export default function HealthGuruPage() {
     });
   }, [messages.length, isStreaming]);
 
-  const handleSelectSession = (session: StoredChatSession) => {
+  const handleSelectSession = async (session: StoredChatSession) => {
     clearError();
     setDeleteError("");
     setConfirmDeleteId(null);
     setActiveSessionId(session.id);
-    setMessages(mapStoredMessagesToUIMessages(session.messages));
     setSidebarOpen(false);
+
+    const cached = sessionMessagesCacheRef.current.get(session.id);
+    if (cached) {
+      setMessages(cached);
+      return;
+    }
+
+    if (Array.isArray(session.messages) && session.messages.length > 0) {
+      const mapped = mapStoredMessagesToUIMessages(session.messages);
+      sessionMessagesCacheRef.current.set(session.id, mapped);
+      setMessages(mapped);
+      return;
+    }
+
+    setLoadingSessionId(session.id);
+    try {
+      const res = await fetch(`/api/chat/guru?sessionId=${encodeURIComponent(session.id)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as { session?: StoredChatSession };
+      const loadedMessages = data.session?.messages ?? [];
+      const mapped = mapStoredMessagesToUIMessages(loadedMessages);
+      sessionMessagesCacheRef.current.set(session.id, mapped);
+      if (activeSessionIdRef.current === session.id) {
+        setMessages(mapped);
+      }
+    } catch {
+      // Non-fatal
+    } finally {
+      setLoadingSessionId((prev) => (prev === session.id ? null : prev));
+    }
   };
 
   const handleNewConsultation = () => {
@@ -211,6 +251,7 @@ export default function HealthGuruPage() {
         throw new Error(errBody.error || "Unable to delete consultation.");
       }
 
+      sessionMessagesCacheRef.current.delete(sessionId);
       setSessions((prev) => prev.filter((item) => item.id !== sessionId));
       setConfirmDeleteId(null);
 
@@ -265,9 +306,9 @@ export default function HealthGuruPage() {
   };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-[#0b0c0e]/60">
-      <div className="p-4 border-b border-white/[0.07] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-zinc-400">
+    <div className="flex h-full flex-col bg-[#080a09]/80">
+      <div className="p-4 border-b border-[#f4f1ea]/[0.08] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9ca39b]">
           <ClockCounterClockwise size={15} className="text-emerald-400" aria-hidden="true" />
           <span>Consultations</span>
         </div>
@@ -275,9 +316,9 @@ export default function HealthGuruPage() {
         <button
           type="button"
           onClick={handleNewConsultation}
-          className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 hover:bg-emerald-500/25 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 transition-colors duration-150 cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 px-2.5 h-8 text-[11px] font-semibold text-emerald-300 transition-colors duration-150 cursor-pointer"
         >
-          <Plus size={12} weight="bold" />
+          <Plus size={12} weight="bold" aria-hidden="true" />
           <span>New</span>
         </button>
       </div>
@@ -291,14 +332,14 @@ export default function HealthGuruPage() {
       <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
         {sessionsLoading ? (
           <div className="space-y-2 p-2">
-            <div className="h-12 rounded-xl bg-[#131518] animate-pulse" />
-            <div className="h-12 rounded-xl bg-[#131518]/70 animate-pulse" />
+            <div className="h-12 rounded-xl bg-[#101311] animate-pulse" />
+            <div className="h-12 rounded-xl bg-[#101311]/70 animate-pulse" />
           </div>
         ) : sessions.length === 0 ? (
-          <div className="rounded-2xl border border-white/[0.07] bg-[#131518]/60 p-4 text-center space-y-1.5">
-            <ChatCircleDots size={20} className="text-zinc-600 mx-auto" />
-            <p className="text-xs font-medium text-zinc-400">No saved threads yet</p>
-            <p className="text-[11px] text-zinc-500 leading-relaxed">
+          <div className="rounded-xl border border-[#f4f1ea]/[0.07] bg-[#101311]/70 p-4 text-center space-y-1.5">
+            <ChatCircleDots size={20} className="text-[#6b736b] mx-auto" />
+            <p className="text-xs font-medium text-[#9ca39b]">No saved threads yet</p>
+            <p className="text-[11px] text-[#6b736b] leading-relaxed">
               Your toxicology, allergen, and medication consultations appear here.
             </p>
           </div>
@@ -311,24 +352,31 @@ export default function HealthGuruPage() {
             return (
               <div
                 key={session.id}
-                className={`group relative flex items-center gap-1.5 rounded-2xl border px-3 py-2.5 transition-colors duration-150 ${
+                className={`group relative flex items-center gap-1.5 rounded-xl border px-3 py-2.5 transition-colors duration-150 ${
                   isActive
-                    ? "border-emerald-500/35 bg-emerald-500/12 text-white"
-                    : "border-transparent bg-[#131518]/70 hover:bg-[#1a1d22] hover:border-white/[0.08] text-zinc-300"
+                    ? "border-emerald-500/40 bg-emerald-500/12 text-[#f4f1ea]"
+                    : "border-transparent bg-[#101311]/80 hover:bg-[#161b18] hover:border-[#f4f1ea]/[0.08] text-[#9ca39b]"
                 }`}
               >
                 <button
                   type="button"
-                  onClick={() => handleSelectSession(session)}
+                  onClick={() => void handleSelectSession(session)}
                   className="min-w-0 flex-1 text-left cursor-pointer"
                 >
                   <p className="text-xs font-semibold truncate">{session.title}</p>
                   <div className="flex items-center justify-between gap-2 mt-1 text-[10px] text-zinc-500">
                     <span>
-                      {session.messages.length}{" "}
-                      {session.messages.length === 1 ? "message" : "messages"}
+                      {(() => {
+                        const msgCount =
+                          session.messageCount ?? session.messages?.length ?? 0;
+                        return `${msgCount} ${msgCount === 1 ? "message" : "messages"}`;
+                      })()}
                     </span>
-                    <span>{formatSessionDate(session.updatedAt)}</span>
+                    <span>
+                      {loadingSessionId === session.id
+                        ? "Loading…"
+                        : formatSessionDate(session.updatedAt)}
+                    </span>
                   </div>
                 </button>
 
@@ -374,10 +422,10 @@ export default function HealthGuruPage() {
         )}
       </div>
 
-      <div className="p-3 border-t border-white/[0.07]">
+      <div className="p-3 border-t border-[#f4f1ea]/[0.08]">
         <Link
           href="/profile"
-          className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-zinc-400 hover:text-white hover:bg-[#1a1d22] transition-colors duration-150"
+          className="flex items-center gap-2 rounded-xl px-3 h-10 text-xs font-medium text-[#9ca39b] hover:text-[#f4f1ea] hover:bg-[#161b18] transition-colors duration-150"
         >
           <SlidersHorizontal size={14} aria-hidden="true" />
           <span>Health Profile &amp; Allergens</span>
@@ -387,16 +435,16 @@ export default function HealthGuruPage() {
   );
 
   return (
-    <div className="h-[100dvh] bg-[#0b0c0e] text-zinc-100 font-sans selection:bg-emerald-500/20 flex flex-col overflow-hidden">
+    <div className="h-[100dvh] bg-[#080a09] text-[#f4f1ea] font-sans selection:bg-emerald-500/25 flex flex-col overflow-hidden">
       <Navbar />
 
       {/* Mobile Consultations Bar */}
-      <div className="lg:hidden shrink-0 border-b border-white/[0.06] bg-[#131518]/70 px-4 py-2 flex items-center justify-between gap-2">
+      <div className="lg:hidden shrink-0 border-b border-[#f4f1ea]/[0.07] bg-[#101311] px-4 py-2 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setSidebarOpen((prev) => !prev)}
           aria-label="Toggle thread history"
-          className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-[#0b0c0e]/70 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer transition-colors"
+          className="inline-flex items-center gap-2 rounded-xl border border-[#f4f1ea]/10 bg-[#080a09] px-3 h-9 text-xs font-medium text-[#f4f1ea] cursor-pointer transition-colors"
         >
           {sidebarOpen ? <X size={14} /> : <List size={14} />}
           <span>Consultations ({sessions.length})</span>
@@ -405,9 +453,9 @@ export default function HealthGuruPage() {
         <button
           type="button"
           onClick={handleNewConsultation}
-          className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 hover:bg-emerald-500/25 px-3 py-1 text-[11px] font-semibold text-emerald-300 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 px-3 h-9 text-[11px] font-semibold text-emerald-300 transition-colors cursor-pointer"
         >
-          <Plus size={12} weight="bold" />
+          <Plus size={12} weight="bold" aria-hidden="true" />
           <span>New Chat</span>
         </button>
       </div>
@@ -415,14 +463,14 @@ export default function HealthGuruPage() {
       {/* Main Split Workspace */}
       <div className="flex-1 flex min-h-0 relative">
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:block w-72 shrink-0 border-r border-white/[0.07] bg-[#131518]/30">
+        <aside className="hidden lg:block w-72 shrink-0 border-r border-[#f4f1ea]/[0.08] bg-[#101311]/45">
           {sidebarContent}
         </aside>
 
         {/* Mobile Drawer Sidebar */}
         {sidebarOpen && (
           <div className="fixed inset-0 top-16 z-40 lg:hidden flex">
-            <aside className="w-72 max-w-[82vw] bg-[#0b0c0e] border-r border-white/10 shadow-2xl">
+            <aside className="w-72 max-w-[82vw] bg-[#080a09] border-r border-[#f4f1ea]/10 shadow-2xl">
               {sidebarContent}
             </aside>
             <button
@@ -435,34 +483,34 @@ export default function HealthGuruPage() {
         )}
 
         {/* Chat Consultation Column */}
-        <main className="flex-1 flex flex-col min-w-0 bg-[#0b0c0e]">
-          <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-5 sm:py-6">
+        <main className="flex-1 flex flex-col min-w-0 bg-[#080a09] bg-assay-grid">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 sm:py-8">
             <div className="max-w-3xl mx-auto">
               {messages.length === 0 ? (
                 <div className="space-y-6 py-2 sm:py-4">
-                  <div className="space-y-2.5 text-center max-w-xl mx-auto">
-                    <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-400">
-                      <Sparkle size={13} weight="fill" aria-hidden="true" />
+                  <div className="space-y-3 text-center max-w-xl mx-auto">
+                    <div className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.16em] font-semibold text-emerald-400">
+                      <Sparkle size={12} weight="fill" aria-hidden="true" />
                       <span>Personal Toxicology &amp; Wellness Advisor</span>
                     </div>
-                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                      Ask anything about what you consume.
+                    <h1 className="font-serif text-4xl sm:text-5xl tracking-tight text-[#f4f1ea] leading-[1.04]">
+                      Ask anything about what you <span className="italic text-emerald-400">consume.</span>
                     </h1>
-                    <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-[#9ca39b] leading-relaxed">
                       Health Guru cross-references EFSA &amp; FDA toxicology monographs, your saved
                       allergy profile, recent scan history, and biochemical food-drug interactions.
                     </p>
                   </div>
 
                   {/* Quick-Prompt Chips Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {QUICK_PROMPT_GROUPS.map((group) => (
                       <section
                         key={group.category}
-                        className="rounded-2xl border border-white/[0.07] bg-[#131518] p-3.5 space-y-2.5"
+                        className="rounded-2xl border border-[#f4f1ea]/[0.08] bg-[#101311] p-4 space-y-3"
                       >
                         <div
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${group.accent}`}
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${group.accent}`}
                         >
                           {renderGroupIcon(group.icon)}
                           <span>{group.category}</span>
@@ -474,7 +522,7 @@ export default function HealthGuruPage() {
                               key={prompt}
                               type="button"
                               onClick={() => handleDispatchPrompt(prompt)}
-                              className="w-full text-left rounded-xl border border-white/[0.06] bg-[#0b0c0e]/70 hover:bg-[#1a1d22] hover:border-emerald-500/30 px-3 py-2 text-xs text-zinc-300 hover:text-white leading-relaxed transition-colors duration-150 cursor-pointer"
+                              className="w-full text-left rounded-xl border border-[#f4f1ea]/[0.07] bg-[#080a09] hover:bg-[#161b18] hover:border-emerald-500/35 px-3 py-2.5 text-xs text-[#9ca39b] hover:text-[#f4f1ea] leading-relaxed transition-colors duration-150 cursor-pointer"
                             >
                               {prompt}
                             </button>
@@ -506,11 +554,11 @@ export default function HealthGuruPage() {
           </div>
 
           {/* Persistent Bottom Composer */}
-          <div className="shrink-0 border-t border-white/[0.07] bg-[#131518]/80 backdrop-blur-md px-4 sm:px-8 py-3.5">
+          <div className="shrink-0 border-t border-[#f4f1ea]/[0.08] bg-[#101311]/95 backdrop-blur-md px-4 sm:px-8 py-3.5">
             <div className="max-w-3xl mx-auto space-y-2">
               <form
                 onSubmit={handleSubmit}
-                className="flex items-center gap-2 rounded-2xl border border-white/[0.08] bg-[#0b0c0e]/90 p-1.5 pl-4 focus-within:border-emerald-500/40 focus-within:ring-1 focus-within:ring-emerald-500/20 transition-colors"
+                className="flex items-center gap-2 rounded-2xl border border-[#f4f1ea]/[0.1] bg-[#080a09] p-1.5 pl-4 focus-within:border-emerald-500/45 focus-within:ring-1 focus-within:ring-emerald-500/20 transition-colors"
               >
                 <textarea
                   rows={1}
@@ -519,7 +567,7 @@ export default function HealthGuruPage() {
                   onKeyDown={handleKeyDown}
                   placeholder="Ask about food additives, allergens, cleaner swaps, or food-drug interactions..."
                   aria-label="Ask Decode Health Guru"
-                  className="flex-1 min-h-[40px] max-h-32 resize-none bg-transparent py-2 text-sm leading-5 text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
+                  className="flex-1 min-h-[40px] max-h-32 resize-none bg-transparent py-2 text-sm leading-5 text-[#f4f1ea] placeholder:text-[#6b736b] focus:outline-none"
                 />
 
                 {isStreaming ? (
@@ -527,7 +575,7 @@ export default function HealthGuruPage() {
                     type="button"
                     onClick={() => stop()}
                     aria-label="Stop generating"
-                    className="h-10 w-10 rounded-xl bg-[#1a1d22] hover:bg-zinc-800 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    className="h-10 w-10 rounded-xl bg-[#161b18] hover:bg-[#1e2521] border border-[#f4f1ea]/10 text-[#f4f1ea] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                   >
                     <Stop size={17} weight="fill" />
                   </button>
@@ -536,14 +584,14 @@ export default function HealthGuruPage() {
                     type="submit"
                     disabled={!inputValue.trim()}
                     aria-label="Send message"
-                    className="h-10 w-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-[0_0_20px_-5px_rgba(16,185,129,0.45)]"
+                    className="h-10 w-10 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-[#080a09] flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-[0_0_20px_-6px_rgba(52,211,153,0.45)]"
                   >
                     <PaperPlaneRight size={18} weight="fill" />
                   </button>
                 )}
               </form>
 
-              <p className="text-[11px] text-zinc-500 text-center">
+              <p className="text-[11px] text-[#6b736b] text-center">
                 {MEDICAL_ADVISORY_DISCLAIMER}
               </p>
             </div>

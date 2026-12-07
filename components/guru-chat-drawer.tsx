@@ -505,20 +505,20 @@ export function GuruChatDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Decode Health Guru"
-        className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-white/10 bg-zinc-950 text-zinc-50 shadow-2xl"
+        className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[#f4f1ea]/10 bg-[#080a09] text-[#f4f1ea] shadow-2xl"
       >
         {/* Header */}
-        <header className="flex items-center justify-between gap-3 border-b border-white/10 bg-zinc-900/50 px-5 py-4">
+        <header className="flex items-center justify-between gap-3 border-b border-[#f4f1ea]/[0.08] bg-[#101311] px-5 py-4">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center shrink-0">
               <Sparkle size={18} weight="fill" className="text-emerald-400" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-white tracking-tight truncate">
+              <h2 className="font-serif text-xl text-[#f4f1ea] tracking-tight truncate leading-none">
                 Decode Health Guru
               </h2>
-              <p className="text-[11px] text-zinc-400 truncate">
-                Toxicology, Nutrition &amp; Food-Drug Advisory
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9ca39b] truncate mt-1">
+                Toxicology, Nutrition &amp; Advisory
               </p>
             </div>
           </div>
@@ -527,7 +527,7 @@ export function GuruChatDrawer({
             <Link
               href="/guru"
               onClick={onClose}
-              className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#f4f1ea]/10 bg-[#161b18] px-3 h-9 text-[11px] font-medium text-[#f4f1ea] hover:border-emerald-500/35 transition-colors"
             >
               <span>Full View</span>
               <ArrowSquareOut size={13} aria-hidden="true" />
@@ -536,7 +536,7 @@ export function GuruChatDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close Health Guru drawer"
-              className="w-8 h-8 rounded-full border border-white/10 bg-zinc-900 text-zinc-400 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-xl border border-[#f4f1ea]/10 bg-[#161b18] text-[#9ca39b] hover:text-[#f4f1ea] flex items-center justify-center transition-colors cursor-pointer"
             >
               <X size={16} />
             </button>
@@ -545,25 +545,25 @@ export function GuruChatDrawer({
 
         {/* Active Scanned Product Context Card */}
         {productContext && (
-          <div className="border-b border-white/10 bg-zinc-900/30 px-5 py-3.5 space-y-2">
+          <div className="border-b border-[#f4f1ea]/[0.08] bg-[#101311]/70 px-5 py-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-emerald-400 flex items-center gap-1.5">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-400 flex items-center gap-1.5">
                 <ChatCircleDots size={13} weight="fill" aria-hidden="true" />
                 <span>Active Scan Context</span>
               </span>
               {typeof productContext.purityScore === "number" && (
-                <span className="rounded-full border border-white/10 bg-zinc-950 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-300">
+                <span className="rounded-lg border border-[#f4f1ea]/10 bg-[#080a09] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#f4f1ea] tabular-nums">
                   Purity: {productContext.purityScore}/10
                 </span>
               )}
             </div>
 
-            <p className="text-xs font-semibold text-white truncate">
+            <p className="text-xs font-semibold text-[#f4f1ea] truncate">
               {productContext.productName?.trim() || "Scanned Product"}
             </p>
 
             {productContext.allergenAlert?.hasConflict && (
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-red-200">
+              <div className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-950/60 px-2.5 py-0.5 text-[11px] font-semibold text-red-200">
                 <WarningOctagon size={13} weight="fill" className="text-red-400" />
                 <span>
                   Allergen Conflict: {productContext.allergenAlert.conflictingAllergens.join(", ")}
@@ -576,7 +576,7 @@ export function GuruChatDrawer({
                 {flaggedIngredients.map((ing) => (
                   <span
                     key={ing.name}
-                    className="rounded-md border border-white/10 bg-zinc-950/80 px-2 py-0.5 text-[10px] text-zinc-400"
+                    className="rounded-md border border-[#f4f1ea]/10 bg-[#080a09] px-2 py-0.5 text-[10px] text-[#9ca39b]"
                   >
                     {ing.name}
                   </span>
@@ -590,21 +590,21 @@ export function GuruChatDrawer({
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
           {messages.length === 0 ? (
             <div className="space-y-4 py-4">
-              <div className="rounded-2xl border border-white/10 bg-zinc-900/50 p-4 space-y-2">
+              <div className="rounded-2xl border border-[#f4f1ea]/[0.08] bg-[#101311] p-4 space-y-2">
                 <div className="flex items-center gap-2 text-emerald-400">
                   <Sparkle size={16} weight="fill" aria-hidden="true" />
-                  <h3 className="text-xs font-bold uppercase tracking-wider">
+                  <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]">
                     Evidence-Grounded Health Consultation
                   </h3>
                 </div>
-                <p className="text-xs text-zinc-400 leading-relaxed">
+                <p className="text-xs text-[#9ca39b] leading-relaxed">
                   Ask about additive toxicology (EFSA/FDA monographs), personal allergen conflicts,
                   cleaner swaps, or educational food-drug interactions.
                 </p>
               </div>
 
               <div className="space-y-2">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6b736b]">
                   Suggested Questions
                 </p>
                 <div className="space-y-2">
@@ -613,7 +613,7 @@ export function GuruChatDrawer({
                       key={prompt}
                       type="button"
                       onClick={() => handleDispatchPrompt(prompt)}
-                      className="w-full text-left rounded-xl border border-white/10 bg-zinc-900/40 hover:bg-zinc-900 hover:border-emerald-500/30 px-3.5 py-2.5 text-xs text-zinc-300 hover:text-white transition-all cursor-pointer"
+                      className="w-full text-left rounded-xl border border-[#f4f1ea]/[0.08] bg-[#101311] hover:bg-[#161b18] hover:border-emerald-500/35 px-3.5 py-2.5 text-xs text-[#9ca39b] hover:text-[#f4f1ea] transition-colors cursor-pointer"
                     >
                       {prompt}
                     </button>
@@ -644,10 +644,10 @@ export function GuruChatDrawer({
         </div>
 
         {/* Composer */}
-        <footer className="border-t border-white/10 bg-zinc-900/40 p-4 space-y-2.5">
+        <footer className="border-t border-[#f4f1ea]/[0.08] bg-[#101311] p-4 space-y-2.5">
           <form
             onSubmit={handleSubmit}
-            className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 pl-3.5 focus-within:border-emerald-500/40 focus-within:ring-1 focus-within:ring-emerald-500/20 transition-colors"
+            className="flex items-center gap-2 rounded-xl border border-[#f4f1ea]/[0.1] bg-[#080a09] p-1.5 pl-3.5 focus-within:border-emerald-500/45 focus-within:ring-1 focus-within:ring-emerald-500/20 transition-colors"
           >
             <textarea
               rows={1}
@@ -660,7 +660,7 @@ export function GuruChatDrawer({
                   : "Ask about ingredients, allergens, or food-drug interactions..."
               }
               aria-label="Message Health Guru"
-              className="flex-1 min-h-[38px] max-h-28 resize-none bg-transparent py-2 text-xs sm:text-sm leading-5 text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
+              className="flex-1 min-h-[38px] max-h-28 resize-none bg-transparent py-2 text-xs sm:text-sm leading-5 text-[#f4f1ea] placeholder:text-[#6b736b] focus:outline-none"
             />
 
             {isStreaming ? (
@@ -668,7 +668,7 @@ export function GuruChatDrawer({
                 type="button"
                 onClick={() => stop()}
                 aria-label="Stop response"
-                className="h-9 w-9 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-white/10 text-zinc-200 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                className="h-9 w-9 rounded-lg bg-[#161b18] hover:bg-[#1e2521] border border-[#f4f1ea]/10 text-[#f4f1ea] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               >
                 <Stop size={15} weight="fill" />
               </button>
@@ -677,14 +677,14 @@ export function GuruChatDrawer({
                 type="submit"
                 disabled={!inputValue.trim()}
                 aria-label="Send message"
-                className="h-9 w-9 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-[0_0_16px_-4px_rgba(16,185,129,0.5)]"
+                className="h-9 w-9 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed text-[#080a09] flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-[0_0_16px_-4px_rgba(52,211,153,0.45)]"
               >
                 <PaperPlaneRight size={17} weight="fill" />
               </button>
             )}
           </form>
 
-          <p className="text-[10px] text-zinc-500 leading-snug text-center">
+          <p className="text-[10px] text-[#6b736b] leading-snug text-center">
             {MEDICAL_ADVISORY_DISCLAIMER}
           </p>
         </footer>

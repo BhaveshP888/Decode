@@ -45,7 +45,7 @@ export const maxDuration = 60;
 
 const PRIMARY_FIRST_CHUNK_TIMEOUT_MS = 10_000;
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const supabase = await createClient();
     const {
@@ -56,7 +56,64 @@ export async function GET() {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    const sessions = await sessionsCache.getOrCompute(`sessions:${user.id}`, async () => {
+    const sessionId = req.nextUrl.searchParams.get('sessionId')?.trim();
+    if (sessionId) {
+      const session = await prisma.chatSession.findFirst({
+        where: { id: sessionId, userId: user.id },
+        select: {
+          id: true,
+          title: true,
+          createdAt: true,
+          updatedAt: true,
+          messages: {
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              role: true,
+              content: true,
+              createdAt: true,
+            },
+          },
+        },
+      });
+
+      if (!session) {
+        return NextResponse.json({ error: 'Consultation session not found.' }, { status: 404 });
+      }
+
+      return NextResponse.json({ session });
+    }
+
+    const mode = req.nextUrl.searchParams.get('mode');
+    if (mode === 'summary') {
+      const sessions = await sessionsCache.getOrCompute(`sessions:${user.id}:summary`, async () => {
+        const rows = await prisma.chatSession.findMany({
+          where: { userId: user.id },
+          orderBy: { updatedAt: 'desc' },
+          take: 25,
+          select: {
+            id: true,
+            title: true,
+            createdAt: true,
+            updatedAt: true,
+            _count: {
+              select: { messages: true },
+            },
+          },
+        });
+        return rows.map((row) => ({
+          id: row.id,
+          title: row.title,
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          messageCount: row._count.messages,
+        }));
+      });
+
+      return NextResponse.json({ sessions });
+    }
+
+    const sessions = await sessionsCache.getOrCompute(`sessions:${user.id}:full`, async () => {
       return await prisma.chatSession.findMany({
         where: { userId: user.id },
         orderBy: { updatedAt: 'desc' },
@@ -136,10 +193,19 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
       .join('\n');
 
-    // LLM-Only Domain Gatekeeper: verify health/food/medicine scope before running tools or streaming
-    const domainCheck = await validateHealthDomain(lastUserMessage, {
-      recentContext: recentContext || undefined,
-    });
+    // Overlap domain gatekeeper with existing-session ownership verification to avoid a sequential DB round-trip
+    const trimmedSessionId = sessionId?.trim();
+    const [domainCheck, preverifiedSession] = await Promise.all([
+      validateHealthDomain(lastUserMessage, {
+        recentContext: recentContext || undefined,
+      }),
+      trimmedSessionId
+        ? prisma.chatSession.findFirst({
+            where: { id: trimmedSessionId, userId: user.id },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+    ]);
     if (!domainCheck.isPermitted) {
       return createOutOfDomainUIMessageResponse(
         domainCheck.responseMessage || OUT_OF_DOMAIN_REFUSAL
@@ -150,8 +216,10 @@ export async function POST(req: NextRequest) {
     const resolvedSessionId = await ensureChatSessionAndSaveUserTurn(
       user.id,
       user.email,
-      sessionId,
-      lastUserMessage
+      trimmedSessionId,
+      lastUserMessage,
+      prisma,
+      { preverifiedSessionId: preverifiedSession?.id }
     );
 
     let systemInstruction = GURU_SYSTEM_INSTRUCTION;

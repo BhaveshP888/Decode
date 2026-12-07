@@ -174,10 +174,19 @@ ${String(rawInput).trim()}
       allergenAlert,
     }
 
-    // 6. Persist to DB for the authenticated user, linking profileId
+    // 6. Persist to DB using constant-count batched queries, linking profileId
     try {
       const fallbackInput = rawInput || (productName ? `Photo scan of ${productName}` : 'Photo scan label')
-      await persistScan(user, fallbackInput, inputType ?? 'text', finalResult, productName, userProfile?.id ?? null)
+      const knownExistingNames = new Set(dbIngredients.map((item) => item.name))
+      await persistScan(
+        user,
+        fallbackInput,
+        inputType ?? 'text',
+        finalResult,
+        productName,
+        userProfile?.id ?? null,
+        knownExistingNames
+      )
       invalidateUserScanCaches(user.id)
       try {
         revalidateTag(`scans:${user.id}`, 'max')
@@ -209,8 +218,8 @@ ${String(rawInput).trim()}
 }
 
 /**
- * Persist ingredients and log the scan for authenticated users.
- * Protects canonical ingredient dictionary from poisoning.
+ * Persist ingredients and log the scan for authenticated users using batched queries.
+ * Protects canonical ingredient dictionary from poisoning (never overwrites curated attributes).
  */
 async function persistScan(
   user: { id: string; email?: string | null },
@@ -219,84 +228,136 @@ async function persistScan(
   result: ScanResult,
   productName?: string,
   profileId?: string | null,
+  knownExistingNames: Set<string> = new Set()
 ) {
   if (!user.email || !result.ingredients?.length) return
 
-  // Upsert user row
-  await prisma.user.upsert({
-    where: { id: user.id },
-    create: { id: user.id, email: user.email },
-    update: {},
-  })
+  // Deduplicate ingredients by normalisedName so batched operations stay conflict-free
+  const uniqueByName = new Map<string, ScanIngredient>()
+  for (const ing of result.ingredients) {
+    if (ing.normalisedName && !uniqueByName.has(ing.normalisedName)) {
+      uniqueByName.set(ing.normalisedName, ing)
+    }
+  }
+  const uniqueIngredients = Array.from(uniqueByName.values())
+  if (uniqueIngredients.length === 0) return
 
-  // Upsert each ingredient into the cache.
-  // Defense against database poisoning: Only increment hitCount for existing ingredients;
-  // never allow unverified scans to overwrite trusted medical/risk attributes.
-  const dbIngredients = await Promise.all(
-    result.ingredients.map((ing: ScanIngredient) =>
-      prisma.ingredient.upsert({
-        where: { name: ing.normalisedName },
-        create: {
-          name: ing.normalisedName,
-          aliases: [ing.name],
-          origin: ing.origin ?? '',
-          category: ing.category ?? '',
-          pros: ing.pros ?? [],
-          cons: ing.cons ?? [],
-          longTermPos: ing.longTermEffects?.positive ?? [],
-          longTermNeg: ing.longTermEffects?.negative ?? [],
-          riskLevel: ing.riskLevel ?? 'low',
-          counterNeeded: ing.counter?.needed ?? false,
-          counterNutrients: ing.counter?.nutrients ?? [],
-          counterSuggestions: ing.counter?.suggestions ?? [],
-          didYouKnow: ing.didYouKnow ?? '',
-        },
-        update: { hitCount: { increment: 1 } },
-      }),
-    ),
-  )
+  const allNames = uniqueIngredients.map((ing) => ing.normalisedName)
+  const existingNames = allNames.filter((name) => knownExistingNames.has(name))
+  const newIngredients = uniqueIngredients.filter((ing) => !knownExistingNames.has(ing.normalisedName))
 
-  // Create the scan record
-  const scan = await prisma.scan.create({
-    data: {
-      userId: user.id,
-      profileId: profileId ?? null,
-      productName: productName ?? null,
-      inputType: inputType ?? 'text',
-      rawInput,
-      overallScore: result.overallScore ?? 0,
-      summary: result.summary ?? '',
-      reportJson: result as unknown as Prisma.InputJsonValue,
-    },
-  })
-
-  // Link ingredients to the scan and track exposure
-  await Promise.all(
-    dbIngredients.map(async ing => {
-      await prisma.scanIngredient.create({
-        data: { scanId: scan.id, ingredientId: ing.id },
+  // Only ensure User row when user has no linked UserProfile yet
+  const userEnsurePromise = profileId
+    ? Promise.resolve()
+    : prisma.user.upsert({
+        where: { id: user.id },
+        create: { id: user.id, email: user.email },
+        update: {},
       })
 
-      const existing = await prisma.exposureTracking.findFirst({
-        where: { userId: user.id, ingredientId: ing.id },
-      })
+  const createMissingPromise =
+    newIngredients.length > 0
+      ? prisma.ingredient.createMany({
+          data: newIngredients.map((ing) => ({
+            name: ing.normalisedName,
+            aliases: [ing.name],
+            origin: ing.origin ?? '',
+            category: ing.category ?? '',
+            pros: ing.pros ?? [],
+            cons: ing.cons ?? [],
+            longTermPos: ing.longTermEffects?.positive ?? [],
+            longTermNeg: ing.longTermEffects?.negative ?? [],
+            riskLevel: ing.riskLevel ?? 'low',
+            counterNeeded: ing.counter?.needed ?? false,
+            counterNutrients: ing.counter?.nutrients ?? [],
+            counterSuggestions: ing.counter?.suggestions ?? [],
+            didYouKnow: ing.didYouKnow ?? '',
+          })),
+          skipDuplicates: true,
+        })
+      : Promise.resolve()
 
-      if (existing) {
-        await prisma.exposureTracking.update({
-          where: { id: existing.id },
-          data: { exposureCount: { increment: 1 }, lastSeenAt: new Date() },
+  const incrementHitsPromise =
+    existingNames.length > 0
+      ? prisma.ingredient.updateMany({
+          where: { name: { in: existingNames } },
+          data: { hitCount: { increment: 1 } },
         })
-      } else {
-        await prisma.exposureTracking.create({
-          data: {
-            userId: user.id,
-            ingredientId: ing.id,
-            trend: 'stable',
-            lastSeenAt: new Date(),
-            products: [],
-          },
-        })
-      }
+      : Promise.resolve()
+
+  await Promise.all([userEnsurePromise, createMissingPromise, incrementHitsPromise])
+
+  // Fetch canonical IDs + create Scan row in parallel
+  const [resolvedIngredients, scan] = await Promise.all([
+    prisma.ingredient.findMany({
+      where: { name: { in: allNames } },
+      select: { id: true, name: true },
     }),
+    prisma.scan.create({
+      data: {
+        userId: user.id,
+        profileId: profileId ?? null,
+        productName: productName ?? null,
+        inputType: inputType ?? 'text',
+        rawInput,
+        overallScore: result.overallScore ?? 0,
+        summary: result.summary ?? '',
+        reportJson: result as unknown as Prisma.InputJsonValue,
+      },
+      select: { id: true },
+    }),
+  ])
+
+  const uniqueIngredientIds = resolvedIngredients.map((row) => row.id)
+  if (uniqueIngredientIds.length === 0) return
+
+  // Link ScanIngredient rows and read existing ExposureTracking rows in parallel
+  const [, existingExposures] = await Promise.all([
+    prisma.scanIngredient.createMany({
+      data: uniqueIngredientIds.map((ingredientId) => ({
+        scanId: scan.id,
+        ingredientId,
+      })),
+    }),
+    prisma.exposureTracking.findMany({
+      where: {
+        userId: user.id,
+        ingredientId: { in: uniqueIngredientIds },
+      },
+      select: { id: true, ingredientId: true },
+    }),
+  ])
+
+  const existingByIngredientId = new Map<string, string>()
+  for (const row of existingExposures) {
+    if (!existingByIngredientId.has(row.ingredientId)) {
+      existingByIngredientId.set(row.ingredientId, row.id)
+    }
+  }
+
+  const exposureIdsToIncrement = Array.from(existingByIngredientId.values())
+  const missingExposureIngredientIds = uniqueIngredientIds.filter(
+    (id) => !existingByIngredientId.has(id)
   )
+  const now = new Date()
+
+  await Promise.all([
+    exposureIdsToIncrement.length > 0
+      ? prisma.exposureTracking.updateMany({
+          where: { id: { in: exposureIdsToIncrement } },
+          data: { exposureCount: { increment: 1 }, lastSeenAt: now },
+        })
+      : Promise.resolve(),
+    missingExposureIngredientIds.length > 0
+      ? prisma.exposureTracking.createMany({
+          data: missingExposureIngredientIds.map((ingredientId) => ({
+            userId: user.id,
+            ingredientId,
+            trend: 'stable',
+            lastSeenAt: now,
+            products: [],
+          })),
+        })
+      : Promise.resolve(),
+  ])
 }

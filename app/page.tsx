@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/supabase/server'
 import { getCachedUserProfile } from '@/lib/data/user-profile'
 import Dashboard, { type DashboardUserProfile } from '@/components/dashboard'
 
@@ -8,10 +8,7 @@ import Dashboard, { type DashboardUserProfile } from '@/components/dashboard'
  * on the server so initial render needs zero client-side profile round trips.
  */
 export default async function RootPage() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
 
   if (!user) {
     redirect('/landing')

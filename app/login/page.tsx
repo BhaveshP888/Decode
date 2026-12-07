@@ -1,12 +1,13 @@
 'use client'
 
 import { useState } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
+import { Flask, ArrowLeft } from '@phosphor-icons/react'
 import { createClient } from '@/lib/supabase/client'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { ScanSearch } from 'lucide-react'
 
-// Google G logo as inline SVG — no external dependency needed
 function GoogleIcon() {
   return (
     <svg viewBox="0 0 24 24" className="w-5 h-5" aria-hidden="true">
@@ -50,59 +51,70 @@ export default function LoginPage() {
       setError(error.message)
       setLoading(false)
     }
-    // On success, the browser is redirected to Google — no need to handle here
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-950 p-4 font-sans">
-      {/* Background glow */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-indigo-600/10 rounded-full blur-3xl" />
-      </div>
+    <div className="relative flex min-h-[100dvh] flex-col items-center justify-center bg-[#080a09] bg-assay-grid p-4 font-sans text-[#f4f1ea]">
+      <Link
+        href="/landing"
+        className="absolute top-6 left-6 inline-flex items-center gap-1.5 rounded-xl border border-[#f4f1ea]/[0.08] bg-[#101311] hover:bg-[#161b18] px-3.5 h-10 text-xs font-medium text-[#9ca39b] hover:text-[#f4f1ea] transition-colors"
+      >
+        <ArrowLeft size={14} aria-hidden="true" />
+        <span>Overview</span>
+      </Link>
 
-      <Card className="relative w-full max-w-sm bg-zinc-900/80 border-zinc-800 text-zinc-100 shadow-2xl backdrop-blur-xl">
+      <Card className="relative w-full max-w-md rounded-2xl bg-[#101311] border border-[#f4f1ea]/10 text-[#f4f1ea] shadow-[0_24px_64px_-24px_rgba(0,0,0,0.85)]">
         <CardHeader className="space-y-4 pb-2 text-center">
-          <div className="flex justify-center">
-            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-indigo-600/10 border border-indigo-500/20">
-              <ScanSearch className="w-6 h-6 text-indigo-400" />
+          <div className="flex items-center justify-center gap-2.5">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/12 border border-emerald-500/30 flex items-center justify-center overflow-hidden">
+              <Image src="/icon.png" alt="Decode Logo" width={28} height={28} className="object-cover rounded-md" />
+            </div>
+            <div className="w-10 h-10 rounded-xl bg-[#161b18] border border-[#f4f1ea]/[0.08] flex items-center justify-center text-emerald-400">
+              <Flask size={20} weight="duotone" aria-hidden="true" />
             </div>
           </div>
-          <div>
-            <CardTitle className="text-2xl font-bold tracking-tight text-white">
-              Welcome to Decode
+
+          <div className="space-y-1.5">
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-emerald-400 block">
+              Decode Assay Lab // Sign In
+            </span>
+            <CardTitle className="font-serif text-4xl font-normal tracking-tight text-[#f4f1ea]">
+              Enter the <span className="italic text-emerald-400">Specimen Lab.</span>
             </CardTitle>
-            <CardDescription className="text-zinc-400 mt-1">
-              Know exactly what goes into your body.
+            <CardDescription className="text-sm text-[#9ca39b]">
+              Sync your allergen guards, scan archive, and toxicology consultations.
             </CardDescription>
           </div>
         </CardHeader>
 
-        <CardContent className="pt-6 space-y-4">
+        <CardContent className="pt-5 space-y-4">
           {error && (
-            <p className="text-sm text-red-400 text-center bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-2">
+            <p
+              role="alert"
+              className="text-xs sm:text-sm text-rose-300 text-center bg-rose-500/10 border border-rose-500/30 rounded-xl px-4 py-2.5"
+            >
               {error}
             </p>
           )}
 
           <Button
             id="google-login-btn"
+            type="button"
             onClick={handleGoogleLogin}
             disabled={loading}
             variant="outline"
-            className="w-full h-12 border-zinc-700 bg-zinc-800/50 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-100 font-medium gap-3 transition-all"
+            className="w-full h-12 rounded-xl border-[#f4f1ea]/15 bg-[#f4f1ea] hover:bg-white text-[#080a09] font-semibold gap-3 transition-all cursor-pointer"
           >
             {loading ? (
-              <div className="w-5 h-5 border-2 border-zinc-600 border-t-zinc-300 rounded-full animate-spin" />
+              <div className="w-5 h-5 border-2 border-[#080a09]/30 border-t-[#080a09] rounded-full animate-spin" />
             ) : (
               <GoogleIcon />
             )}
-            {loading ? 'Redirecting…' : 'Continue with Google'}
+            <span>{loading ? 'Redirecting…' : 'Continue with Google'}</span>
           </Button>
 
-          <p className="text-xs text-zinc-600 text-center leading-relaxed">
-            By continuing, you agree to our terms of service.
-            <br />
-            Your data is used only to track your personal ingredient exposure.
+          <p className="text-center font-mono text-[10px] uppercase tracking-wider text-[#6b736b] pt-1">
+            Private profile · Encrypted session
           </p>
         </CardContent>
       </Card>

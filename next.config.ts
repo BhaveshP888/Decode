@@ -15,6 +15,17 @@ const cspHeader = `
   .trim();
 
 const nextConfig: NextConfig = {
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "images.openfoodfacts.org",
+      },
+    ],
+  },
+  experimental: {
+    optimizePackageImports: ["@phosphor-icons/react", "motion"],
+  },
   async headers() {
     return [
       {

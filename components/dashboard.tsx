@@ -1,8 +1,16 @@
 "use client";
 
 import { useState, useEffect, useRef, useMemo, ChangeEvent, DragEvent } from "react";
+import dynamic from "next/dynamic";
+import Image from "next/image";
 import Link from "next/link";
-import { motion, AnimatePresence, MotionConfig } from "motion/react";
+import {
+  LazyMotion,
+  domAnimation,
+  m,
+  AnimatePresence,
+  MotionConfig,
+} from "motion/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -14,10 +22,12 @@ import {
   useScan,
   type ScanIngredient,
 } from "@/components/scan-provider";
-import {
-  GuruChatDrawer,
-  type GuruProductContext,
-} from "@/components/guru-chat-drawer";
+import type { GuruProductContext } from "@/components/guru-chat-drawer";
+
+const GuruChatDrawer = dynamic(
+  () => import("@/components/guru-chat-drawer").then((mod) => mod.GuruChatDrawer),
+  { ssr: false }
+);
 import {
   Scan,
   Warning,
@@ -150,8 +160,18 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
 
   // Health Guru Drawer State
   const [isGuruOpen, setIsGuruOpen] = useState(false);
+  const [hasOpenedGuru, setHasOpenedGuru] = useState(false);
   const [guruContext, setGuruContext] = useState<GuruProductContext | null>(null);
   const [guruInitialPrompt, setGuruInitialPrompt] = useState("");
+  const resizeRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resizeRafRef.current !== null) {
+        cancelAnimationFrame(resizeRafRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (hasUnseenResult) {
@@ -160,6 +180,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
   }, [hasUnseenResult, markResultSeen]);
 
   const handleOpenGuruGeneral = () => {
+    setHasOpenedGuru(true);
     setGuruContext(null);
     setGuruInitialPrompt("");
     setIsGuruOpen(true);
@@ -174,6 +195,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
     const resolvedName =
       productName.trim() || barcodeProduct?.productName || "this scanned product";
 
+    setHasOpenedGuru(true);
     setGuruContext({
       productName: resolvedName,
       purityScore: result.overallScore,
@@ -220,15 +242,25 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
     return () => controller.abort();
   }, [initialProfile]);
 
-  const handleInputChange = (val: string) => {
-    setInput(val);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+  const scheduleTextareaResize = () => {
+    if (resizeRafRef.current !== null) {
+      cancelAnimationFrame(resizeRafRef.current);
     }
+    resizeRafRef.current = requestAnimationFrame(() => {
+      resizeRafRef.current = null;
+      const el = textareaRef.current;
+      if (!el) return;
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    });
   };
 
-  // Client-side image compression using canvas
+  const handleInputChange = (val: string) => {
+    setInput(val);
+    scheduleTextareaResize();
+  };
+
+  // Client-side image compression using zero-copy ObjectURL + canvas
   const processImageFile = (file: File) => {
     if (!file.type.startsWith("image/")) {
       setError("Please select a valid image file (JPEG, PNG, WebP).");
@@ -236,10 +268,10 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
     }
     setError("");
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = document.createElement("img");
-      img.onload = () => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = document.createElement("img");
+    img.onload = () => {
+      try {
         const canvas = document.createElement("canvas");
         const maxDim = 1200;
         let { width, height } = img;
@@ -262,10 +294,15 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
           const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.85);
           setPhotoData(compressedDataUrl, compressedDataUrl);
         }
-      };
-      img.src = e.target?.result as string;
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
     };
-    reader.readAsDataURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      setError("Unable to decode image file. Please try another photo.");
+    };
+    img.src = objectUrl;
   };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -286,14 +323,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
 
   const loadStarterSample = (sample: (typeof STARTER_SAMPLES)[number]) => {
     seedStarterSample(sample);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = "auto";
-      setTimeout(() => {
-        if (textareaRef.current) {
-          textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
-        }
-      }, 50);
-    }
+    scheduleTextareaResize();
   };
 
   const filteredIngredients = useMemo(() => {
@@ -332,19 +362,23 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
   const totalConditionsCount = userProfile.healthConditions.length;
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="min-h-[100dvh] bg-[#0b0c0e] text-zinc-100 font-sans selection:bg-emerald-500/20">
+    <LazyMotion features={domAnimation}>
+      <MotionConfig reducedMotion="user">
+        <div className="min-h-[100dvh] bg-[#080a09] bg-assay-grid text-[#f4f1ea] font-sans selection:bg-emerald-500/25">
         <Navbar />
 
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-10 py-7 sm:py-9 space-y-7">
-          {/* Compact Editorial Header */}
-          <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/[0.06] pb-6">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 md:px-10 py-8 sm:py-10 space-y-7">
+          {/* Compact Clinical Monograph Header */}
+          <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#f4f1ea]/[0.08] pb-6">
             <div className="space-y-2">
-              <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-white leading-[1.08]">
-                Know what you <span className="text-emerald-400">consume.</span>
+              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-emerald-400 block">
+                Specimen Decoder // Food &amp; Pharma
+              </span>
+              <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.25rem] tracking-tight text-[#f4f1ea] leading-[1.02]">
+                Know what you <span className="italic text-emerald-400">consume.</span>
               </h1>
-              <p className="text-zinc-400 text-sm sm:text-base max-w-xl leading-relaxed">
-                Decode food &amp; medicine labels via text, camera photo, or barcode to surface hidden additives, allergens, and toxicology context.
+              <p className="text-[#9ca39b] text-sm sm:text-base max-w-xl leading-relaxed">
+                Analyze packaged labels via text, camera photo, or barcode to expose synthetic additives, allergen conflicts, and regulatory toxicology context.
               </p>
             </div>
 
@@ -352,16 +386,16 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
               <button
                 type="button"
                 onClick={handleOpenGuruGeneral}
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/12 hover:bg-emerald-500/20 px-4 py-2 text-xs font-semibold text-emerald-300 transition-colors duration-150 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/12 hover:bg-emerald-500/20 px-4 h-10 text-xs font-semibold text-emerald-300 transition-colors duration-150 cursor-pointer"
               >
                 <Sparkle size={14} weight="fill" aria-hidden="true" />
                 <span>Ask Health Guru</span>
               </button>
               <Link
                 href="/profile"
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#131518] hover:bg-[#1a1d22] px-4 py-2 text-xs font-medium text-zinc-300 hover:text-white transition-colors duration-150"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#f4f1ea]/[0.09] bg-[#101311] hover:bg-[#161b18] px-4 h-10 text-xs font-medium text-[#f4f1ea] transition-colors duration-150"
               >
-                <SlidersHorizontal size={14} aria-hidden="true" />
+                <SlidersHorizontal size={14} className="text-[#9ca39b]" aria-hidden="true" />
                 <span>
                   Profile ({totalAllergensCount} {totalAllergensCount === 1 ? "allergen" : "allergens"})
                 </span>
@@ -369,19 +403,19 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
             </div>
           </header>
 
-          {/* Main Workspace Grid: 2-Column Bento before scan, Full-Width on results */}
+          {/* Main Workspace Grid: 2-Column Assay Chamber before scan, Full-Width on results */}
           <div className={result ? "space-y-8" : "grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"}>
-            {/* Input Panel */}
+            {/* Input Chamber */}
             <div className={result ? "w-full space-y-5" : "lg:col-span-7 space-y-5"}>
-              <div className="rounded-3xl border border-white/[0.08] bg-[#131518] focus-within:border-emerald-500/35 focus-within:shadow-[0_0_24px_-6px_rgba(52,211,153,0.16)] transition-[border-color,box-shadow] duration-200 overflow-hidden shadow-lg">
+              <div className="rounded-2xl border border-[#f4f1ea]/[0.09] bg-[#101311] focus-within:border-emerald-500/40 focus-within:shadow-[0_0_24px_-6px_rgba(52,211,153,0.16)] transition-[border-color,box-shadow] duration-200 overflow-hidden shadow-[inset_0_1px_0_rgba(244,241,234,0.03)]">
                 {/* Top Bar with Mode Switcher */}
-                <div className="p-4 sm:p-5 border-b border-white/[0.07] bg-[#16181d]/60 flex flex-wrap items-center justify-between gap-4">
+                <div className="p-4 sm:p-5 border-b border-[#f4f1ea]/[0.07] bg-[#161b18] flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <div className="flex items-center gap-2">
-                      <Flask size={17} className="text-emerald-400" />
-                      <h2 className="font-semibold text-zinc-100 text-sm">Analyze Product Label</h2>
+                      <Flask size={16} className="text-emerald-400" weight="duotone" aria-hidden="true" />
+                      <h2 className="font-semibold text-[#f4f1ea] text-sm">Analyze Product Label</h2>
                     </div>
-                    <p className="text-xs text-zinc-400 mt-0.5">
+                    <p className="text-xs text-[#9ca39b] mt-0.5">
                       {mode === "text" && "Type or paste comma-separated ingredients"}
                       {mode === "photo" && "Upload or snap a photo of the nutrition/ingredient label"}
                       {mode === "barcode" && "Lookup product barcode via OpenFoodFacts"}
@@ -389,43 +423,53 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                   </div>
 
                   {/* Scan Mode Toggle Tabs */}
-                  <div className="flex items-center gap-1 p-1 bg-[#0b0c0e]/90 rounded-2xl border border-white/[0.07]">
+                  <div
+                    role="tablist"
+                    aria-label="Scan input mode"
+                    className="flex items-center gap-1 p-1 bg-[#080a09] rounded-xl border border-[#f4f1ea]/[0.08]"
+                  >
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={mode === "text"}
                       onClick={() => setMode("text")}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                      className={`flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer ${
                         mode === "text"
-                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-sm"
-                          : "text-zinc-400 hover:text-white border border-transparent"
+                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/35"
+                          : "text-[#9ca39b] hover:text-[#f4f1ea] border border-transparent"
                       }`}
                     >
-                      <Flask size={14} />
+                      <Flask size={14} aria-hidden="true" />
                       <span>Text</span>
                     </button>
 
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={mode === "photo"}
                       onClick={() => setMode("photo")}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                      className={`flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer ${
                         mode === "photo"
-                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-sm"
-                          : "text-zinc-400 hover:text-white border border-transparent"
+                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/35"
+                          : "text-[#9ca39b] hover:text-[#f4f1ea] border border-transparent"
                       }`}
                     >
-                      <Camera size={14} />
+                      <Camera size={14} aria-hidden="true" />
                       <span>Photo</span>
                     </button>
 
                     <button
                       type="button"
+                      role="tab"
+                      aria-selected={mode === "barcode"}
                       onClick={() => setMode("barcode")}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-colors duration-150 cursor-pointer ${
+                      className={`flex items-center gap-1.5 px-3 h-8 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer ${
                         mode === "barcode"
-                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shadow-sm"
-                          : "text-zinc-400 hover:text-white border border-transparent"
+                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/35"
+                          : "text-[#9ca39b] hover:text-[#f4f1ea] border border-transparent"
                       }`}
                     >
-                      <Barcode size={14} />
+                      <Barcode size={14} aria-hidden="true" />
                       <span>Barcode</span>
                     </button>
                   </div>
@@ -438,16 +482,18 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                     <div className="space-y-3">
                       <input
                         type="text"
+                        aria-label="Optional product name"
                         placeholder="Optional Product Name (e.g. Diet Coke, Amul Butter)"
                         value={productName}
                         onChange={(e) => setProductName(e.target.value)}
-                        className="w-full h-10 px-4 bg-[#0b0c0e]/70 border border-white/[0.08] rounded-xl text-xs sm:text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500/40 focus:ring-1 focus:ring-emerald-500/20 transition-colors"
+                        className="w-full h-11 px-4 bg-[#080a09] border border-[#f4f1ea]/[0.09] rounded-xl text-xs sm:text-sm text-[#f4f1ea] placeholder:text-[#6b736b] focus:outline-none focus:border-emerald-500/45 transition-colors"
                       />
 
                       <Textarea
                         ref={textareaRef}
+                        aria-label="Product ingredients list"
                         placeholder="e.g. Carbonated Water, Sugar, High Fructose Corn Syrup, Caramel Color (E150d), Phosphoric Acid, Natural Flavors, Caffeine, Sodium Benzoate..."
-                        className="min-h-[150px] max-h-[480px] bg-[#0b0c0e]/70 border-white/[0.08] text-zinc-200 placeholder:text-zinc-600 focus-visible:ring-emerald-500/20 focus-visible:border-emerald-500/40 rounded-2xl resize-none leading-relaxed text-sm p-4 overflow-hidden"
+                        className="min-h-[155px] max-h-[480px] bg-[#080a09] border-[#f4f1ea]/[0.09] text-[#f4f1ea] placeholder:text-[#6b736b] focus-visible:ring-emerald-500/25 focus-visible:border-emerald-500/45 rounded-xl resize-none leading-relaxed text-sm p-4 overflow-hidden"
                         value={input}
                         onChange={(e) => handleInputChange(e.target.value)}
                       />
@@ -617,10 +663,11 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                           <div className="flex items-start gap-4">
                             {barcodeProduct.imageUrl && (
                               <div className="relative w-16 h-16 rounded-lg overflow-hidden bg-zinc-900 border border-white/5 shrink-0">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
+                                <Image
                                   src={barcodeProduct.imageUrl}
-                                  alt="Product"
+                                  alt={barcodeProduct.productName || "Product"}
+                                  width={64}
+                                  height={64}
                                   className="w-full h-full object-cover"
                                 />
                               </div>
@@ -711,7 +758,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
 
             <AnimatePresence>
               {error && (
-                <motion.div
+                <m.div
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 6 }}
@@ -722,7 +769,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                     <AlertTitle className="font-semibold text-sm">Scan Failed</AlertTitle>
                     <AlertDescription className="text-xs mt-1">{error}</AlertDescription>
                   </Alert>
-                </motion.div>
+                </m.div>
               )}
             </AnimatePresence>
           </div>
@@ -731,7 +778,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
           <div className={result ? "w-full" : "lg:col-span-5 space-y-5"}>
             <AnimatePresence mode="wait">
               {result ? (
-                <motion.div
+                <m.div
                   key="results"
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -757,35 +804,35 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                   />
 
                   {/* Analysis Summary Card */}
-                  <div className="rounded-2xl border border-white/5 bg-zinc-900/40 backdrop-blur-md p-6 flex flex-col justify-between space-y-4">
+                  <div className="rounded-2xl border border-[#f4f1ea]/[0.08] bg-[#101311] p-6 flex flex-col justify-between space-y-4">
                     <div className="space-y-2">
-                      <h4 className="text-xs font-semibold text-zinc-400 uppercase tracking-widest flex items-center gap-1.5">
-                        <ChartLineUp size={14} className="text-emerald-400" />
-                        <span>Analysis Summary</span>
+                      <h4 className="font-mono text-[10px] font-semibold text-[#9ca39b] uppercase tracking-[0.16em] flex items-center gap-1.5">
+                        <ChartLineUp size={14} className="text-emerald-400" aria-hidden="true" />
+                        <span>Assay Summary</span>
                       </h4>
-                      <p className="text-zinc-300 text-sm leading-relaxed">{result.summary}</p>
+                      <p className="text-[#f4f1ea]/90 text-sm leading-relaxed">{result.summary}</p>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/5 pt-3">
-                      <div className="flex flex-wrap gap-4">
-                        <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">
-                          <span className="w-2.5 h-2.5 rounded-full bg-red-500/80 border border-red-500/20 shadow-[0_0_8px_rgba(239,68,68,0.4)]" />
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#f4f1ea]/[0.07] pt-3.5">
+                      <div className="flex flex-wrap gap-4 font-mono text-xs tabular-nums">
+                        <span className="flex items-center gap-1.5 font-medium text-[#9ca39b]">
+                          <span className="w-2.5 h-2.5 rounded-full bg-rose-500/85 border border-rose-400/30" />
                           {result.scoreBreakdown?.highConcernCount ?? 0} High
                         </span>
-                        <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">
-                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500/80 border border-amber-500/20 shadow-[0_0_8px_rgba(245,158,11,0.4)]" />
+                        <span className="flex items-center gap-1.5 font-medium text-[#9ca39b]">
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-500/85 border border-amber-400/30" />
                           {result.scoreBreakdown?.moderateConcernCount ?? 0} Moderate
                         </span>
-                        <span className="flex items-center gap-1.5 text-xs font-medium text-zinc-400">
-                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80 border border-emerald-500/20 shadow-[0_0_8px_rgba(16,185,129,0.4)]" />
-                          {result.scoreBreakdown?.lowConcernCount ?? 0} Low
+                        <span className="flex items-center gap-1.5 font-medium text-[#9ca39b]">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/85 border border-emerald-400/30" />
+                          {result.scoreBreakdown?.lowConcernCount ?? 0} Clean
                         </span>
                       </div>
 
                       <Button
                         type="button"
                         onClick={handleAskGuruAboutProduct}
-                        className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-4 h-9 gap-2 shadow-[0_0_18px_-4px_rgba(16,185,129,0.45)] cursor-pointer"
+                        className="rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#080a09] text-xs font-semibold px-4 h-10 gap-2 cursor-pointer"
                       >
                         <Sparkle size={15} weight="fill" aria-hidden="true" />
                         <span>Ask Health Guru About This Product</span>
@@ -794,26 +841,26 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                   </div>
 
                   {/* Detailed Breakdown Card */}
-                  <div className="rounded-3xl border border-white/[0.07] bg-[#131518] backdrop-blur-xl overflow-hidden">
-                    <div className="p-5 sm:p-6 border-b border-white/[0.07] bg-[#16181d]/50 flex flex-wrap items-center justify-between gap-4">
+                  <div className="rounded-2xl border border-[#f4f1ea]/[0.08] bg-[#101311] overflow-hidden">
+                    <div className="p-5 sm:p-6 border-b border-[#f4f1ea]/[0.07] bg-[#161b18] flex flex-wrap items-center justify-between gap-4">
                       <div className="flex items-center gap-2">
-                        <ShieldCheck size={16} className="text-emerald-400" />
-                        <h3 className="font-semibold text-zinc-100 text-sm">
-                          Detailed Ingredient Breakdown
+                        <ShieldCheck size={16} className="text-emerald-400" aria-hidden="true" />
+                        <h3 className="font-semibold text-[#f4f1ea] text-sm">
+                          Detailed Ingredient Monograph
                         </h3>
-                        <span className="text-xs text-zinc-500 font-mono">
+                        <span className="text-xs text-[#6b736b] font-mono tabular-nums">
                           ({result.ingredients?.length ?? 0})
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1 p-1 bg-[#0b0c0e]/80 rounded-2xl border border-white/[0.07] text-xs">
+                      <div className="flex items-center gap-1 p-1 bg-[#080a09] rounded-xl border border-[#f4f1ea]/[0.08] text-xs font-mono">
                         <button
                           type="button"
                           onClick={() => setFilterCategory("all")}
-                          className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                             filterCategory === "all"
-                              ? "bg-white/10 text-white font-medium"
-                              : "text-zinc-400 hover:text-white"
+                              ? "bg-[#161b18] text-[#f4f1ea] border border-[#f4f1ea]/15 font-medium"
+                              : "text-[#9ca39b] hover:text-[#f4f1ea] border border-transparent"
                           }`}
                         >
                           All ({result.ingredients?.length ?? 0})
@@ -821,10 +868,10 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                         <button
                           type="button"
                           onClick={() => setFilterCategory("high")}
-                          className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                             filterCategory === "high"
-                              ? "bg-rose-500/20 text-rose-300 font-medium"
-                              : "text-zinc-400 hover:text-rose-300"
+                              ? "bg-rose-500/18 text-rose-300 border border-rose-500/35 font-medium"
+                              : "text-[#9ca39b] hover:text-rose-300 border border-transparent"
                           }`}
                         >
                           High ({result.scoreBreakdown?.highConcernCount ?? 0})
@@ -832,10 +879,10 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                         <button
                           type="button"
                           onClick={() => setFilterCategory("moderate")}
-                          className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                             filterCategory === "moderate"
-                              ? "bg-amber-500/20 text-amber-300 font-medium"
-                              : "text-zinc-400 hover:text-amber-300"
+                              ? "bg-amber-500/18 text-amber-300 border border-amber-500/35 font-medium"
+                              : "text-[#9ca39b] hover:text-amber-300 border border-transparent"
                           }`}
                         >
                           Moderate ({result.scoreBreakdown?.moderateConcernCount ?? 0})
@@ -843,10 +890,10 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                         <button
                           type="button"
                           onClick={() => setFilterCategory("low")}
-                          className={`px-3 py-1 rounded-xl transition-all cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                             filterCategory === "low"
-                              ? "bg-emerald-500/20 text-emerald-300 font-medium"
-                              : "text-zinc-400 hover:text-emerald-300"
+                              ? "bg-emerald-500/18 text-emerald-300 border border-emerald-500/35 font-medium"
+                              : "text-[#9ca39b] hover:text-emerald-300 border border-transparent"
                           }`}
                         >
                           Clean ({result.scoreBreakdown?.lowConcernCount ?? 0})
@@ -910,7 +957,7 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                                 {/* Accordion Body */}
                                 <AnimatePresence initial={false}>
                                   {isExpanded && (
-                                    <motion.div
+                                    <m.div
                                       initial={{ opacity: 0, y: -4 }}
                                       animate={{ opacity: 1, y: 0 }}
                                       exit={{ opacity: 0 }}
@@ -1045,12 +1092,13 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
 
                                         {/* Did You Know */}
                                         {ing.didYouKnow && (
-                                          <div className="text-xs text-zinc-400 italic bg-zinc-950 p-3 rounded-lg border-l-2 border-emerald-500 pl-3 leading-relaxed mt-2">
-                                            {ing.didYouKnow}
+                                          <div className="text-xs text-[#9ca39b] bg-emerald-500/[0.06] border border-emerald-500/25 p-3 rounded-xl leading-relaxed mt-2 flex items-start gap-2">
+                                            <Info size={14} className="text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                                            <span className="italic">{ing.didYouKnow}</span>
                                           </div>
                                         )}
                                       </div>
-                                    </motion.div>
+                                    </m.div>
                                   )}
                                 </AnimatePresence>
                               </div>
@@ -1060,10 +1108,10 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                       </div>
                     </div>
                   </div>
-                </motion.div>
+                </m.div>
               ) : (
                 /* Above-the-Fold Quick Start & Health Guru Rail */
-                <motion.div
+                <m.div
                   key="empty-state"
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -1072,13 +1120,13 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                   className="space-y-5"
                 >
                   {/* 1-Click Starter Samples */}
-                  <div className="rounded-3xl border border-white/[0.08] bg-[#131518] p-5 space-y-3.5 shadow-lg">
+                  <div className="rounded-2xl border border-[#f4f1ea]/[0.09] bg-[#101311] p-5 space-y-3.5 shadow-[inset_0_1px_0_rgba(244,241,234,0.03)]">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Scan size={16} className="text-emerald-400" />
-                        <h3 className="text-sm font-semibold text-white">Try a Quick Sample</h3>
+                        <Scan size={16} className="text-emerald-400" aria-hidden="true" />
+                        <h3 className="text-sm font-semibold text-[#f4f1ea]">Try a Quick Assay</h3>
                       </div>
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                      <span className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#6b736b]">
                         1-Click Fill
                       </span>
                     </div>
@@ -1089,19 +1137,20 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                           key={sample.name}
                           type="button"
                           onClick={() => loadStarterSample(sample)}
-                          className="w-full group p-3 rounded-2xl bg-[#0b0c0e]/70 hover:bg-[#1a1d22] border border-white/[0.06] hover:border-emerald-500/30 text-left transition-colors duration-150 flex items-center justify-between gap-3 cursor-pointer"
+                          className="w-full group p-3 rounded-xl bg-[#080a09] hover:bg-[#161b18] border border-[#f4f1ea]/[0.07] hover:border-emerald-500/35 text-left transition-colors duration-150 flex items-center justify-between gap-3 cursor-pointer"
                         >
                           <div className="min-w-0">
-                            <span className="text-xs font-semibold text-zinc-200 group-hover:text-emerald-300 transition-colors block truncate">
+                            <span className="text-xs font-semibold text-[#f4f1ea] group-hover:text-emerald-300 transition-colors block truncate">
                               {sample.name}
                             </span>
-                            <span className="text-[10px] text-zinc-500 mt-0.5 block">
+                            <span className="font-mono text-[10px] text-[#6b736b] mt-0.5 block">
                               {sample.tag}
                             </span>
                           </div>
                           <ArrowRight
                             size={14}
-                            className="text-zinc-500 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-transform duration-150 shrink-0"
+                            className="text-[#6b736b] group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-transform duration-150 shrink-0"
+                            aria-hidden="true"
                           />
                         </button>
                       ))}
@@ -1109,40 +1158,40 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
                   </div>
 
                   {/* Personal Safety & Health Guru Card */}
-                  <div className="rounded-3xl border border-emerald-500/20 bg-gradient-to-br from-[#131518] to-emerald-950/20 p-5 space-y-3.5 shadow-lg">
+                  <div className="rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-[#101311] to-emerald-950/20 p-5 space-y-3.5 shadow-[inset_0_1px_0_rgba(244,241,234,0.03)]">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-emerald-300 text-[11px] font-semibold">
-                        <Sparkle size={12} weight="fill" />
-                        <span>Decode Health Guru</span>
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/12 border border-emerald-500/25 text-emerald-300 font-mono text-[10px] uppercase tracking-wider font-semibold">
+                        <Sparkle size={12} weight="fill" aria-hidden="true" />
+                        <span>Health Guru</span>
                       </div>
-                      <span className="text-[11px] text-zinc-400">
-                        {totalAllergensCount} {totalAllergensCount === 1 ? "allergen" : "allergens"} · {totalConditionsCount} {totalConditionsCount === 1 ? "condition" : "conditions"}
+                      <span className="font-mono text-[11px] text-[#9ca39b] tabular-nums">
+                        {totalAllergensCount}A · {totalConditionsCount}C
                       </span>
                     </div>
 
-                    <p className="text-xs text-zinc-300 leading-relaxed">
-                      Cross-check food additives, hidden allergens, cleaner swaps, and medication interactions against your saved profile.
+                    <p className="text-xs text-[#9ca39b] leading-relaxed">
+                      Cross-check food additives, hidden allergens, cleaner swaps, and medication interactions against your saved safety profile.
                     </p>
 
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button
                         type="button"
                         onClick={handleOpenGuruGeneral}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 px-3.5 py-2 text-xs font-semibold transition-colors duration-150 cursor-pointer"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#080a09] px-3.5 h-10 text-xs font-semibold transition-colors duration-150 cursor-pointer"
                       >
-                        <ChatCircleDots size={14} weight="bold" />
+                        <ChatCircleDots size={14} weight="bold" aria-hidden="true" />
                         <span>Open Quick Drawer</span>
                       </button>
                       <Link
                         href="/guru"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-[#0b0c0e]/70 hover:bg-[#1a1d22] px-3.5 py-2 text-xs font-medium text-zinc-300 hover:text-white transition-colors duration-150"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#f4f1ea]/10 bg-[#080a09] hover:bg-[#161b18] px-3.5 h-10 text-xs font-medium text-[#f4f1ea] transition-colors duration-150"
                       >
                         <span>Full Console</span>
-                        <ArrowRight size={12} />
+                        <ArrowRight size={12} aria-hidden="true" />
                       </Link>
                     </div>
                   </div>
-                </motion.div>
+                </m.div>
               )}
             </AnimatePresence>
           </div>
@@ -1162,14 +1211,17 @@ export default function Dashboard({ initialProfile }: DashboardProps) {
         </button>
       )}
 
-      {/* Slide-Over Health Guru Drawer */}
-      <GuruChatDrawer
-        isOpen={isGuruOpen}
-        onClose={() => setIsGuruOpen(false)}
-        productContext={guruContext}
-        initialPrompt={guruInitialPrompt}
-      />
-    </div>
-    </MotionConfig>
+      {/* Lazy-Loaded Slide-Over Health Guru Drawer */}
+      {hasOpenedGuru && (
+        <GuruChatDrawer
+          isOpen={isGuruOpen}
+          onClose={() => setIsGuruOpen(false)}
+          productContext={guruContext}
+          initialPrompt={guruInitialPrompt}
+        />
+      )}
+        </div>
+      </MotionConfig>
+    </LazyMotion>
   );
 }

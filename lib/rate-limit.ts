@@ -41,6 +41,7 @@ export class SlidingWindowRateLimiter {
       const oldest = activeTimestamps[0] ?? now;
       const resetAt = oldest + config.windowMs;
       const retryAfterSeconds = Math.max(1, Math.ceil((resetAt - now) / 1000));
+      this.buckets.delete(key);
       this.buckets.set(key, { timestamps: activeTimestamps, lastAccessed: now });
       return {
         allowed: false,
@@ -52,7 +53,9 @@ export class SlidingWindowRateLimiter {
     }
 
     activeTimestamps.push(now);
-    if (!this.buckets.has(key) && this.buckets.size >= this.maxBuckets) {
+    if (existing !== undefined) {
+      this.buckets.delete(key);
+    } else if (this.buckets.size >= this.maxBuckets) {
       this.evictOldest();
     }
     this.buckets.set(key, { timestamps: activeTimestamps, lastAccessed: now });
@@ -76,14 +79,7 @@ export class SlidingWindowRateLimiter {
   }
 
   private evictOldest(): void {
-    let oldestKey: string | undefined;
-    let oldestTime = Infinity;
-    for (const [k, v] of this.buckets.entries()) {
-      if (v.lastAccessed < oldestTime) {
-        oldestTime = v.lastAccessed;
-        oldestKey = k;
-      }
-    }
+    const oldestKey = this.buckets.keys().next().value;
     if (oldestKey !== undefined) {
       this.buckets.delete(oldestKey);
     }
